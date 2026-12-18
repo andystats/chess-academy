@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.turbo
+.claude
+materials
+stuff
+*.pdf
+*.local
+.env.production
+supabase/.temp
+supabase/.branches
