@@ -196,7 +196,7 @@ export default function ArenaPage() {
       </section>
 
       {/* Guided Interactive Lessons — previously hidden across 13 authored lesson modules */}
-      <section className="border-t-3 border-foreground bg-[#fbfaf4] paper-texture">
+      <section className="border-t-3 border-foreground bg-white">
         <div className="mx-auto max-w-6xl px-4 py-12">
           <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -241,7 +241,7 @@ export default function ArenaPage() {
         </div>
       </section>
 
-      <section className="border-t-3 border-foreground bg-brand-50/40">
+      <section className="border-t-3 border-foreground bg-white">
         <div className="mx-auto max-w-6xl px-4 py-12">
           <div className="mb-8 flex items-center gap-2">
             <Swords className="text-brand-500" size={22} aria-hidden="true" />

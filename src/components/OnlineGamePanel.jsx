@@ -106,7 +106,7 @@ export default function OnlineGamePanel({ game }) {
             />
             <span className="text-gray-500">{status}</span>
             {game.spectatorCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-inset ring-amber-700/20">
+              <span className="inline-flex items-center gap-1 border border-gray-300 bg-white px-2 py-0.5 text-[10px] font-bold text-gray-700">
                 <Eye size={11} />
                 {game.spectatorCount} watching
               </span>
@@ -125,15 +125,15 @@ export default function OnlineGamePanel({ game }) {
       </div>
 
       {game.playersMeta && (
-        <div className="grid grid-cols-2 gap-2 rounded-xl border-2 border-gray-200 bg-accent-paper px-3 py-2.5 text-xs">
+        <div className="grid grid-cols-2 gap-2 border-2 border-gray-200 bg-white px-3 py-2 text-xs">
           <div className="flex items-center gap-2 truncate">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-gray-400 bg-white" />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-foreground bg-white" />
             <span className="truncate font-display font-bold uppercase tracking-tight text-foreground">
               {game.playersMeta.white || 'Open seat'}
             </span>
           </div>
           <div className="flex items-center gap-2 truncate">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gray-900" />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-foreground" />
             <span className="truncate font-display font-bold uppercase tracking-tight text-foreground">
               {game.playersMeta.black || 'Open seat'}
             </span>
@@ -149,7 +149,7 @@ export default function OnlineGamePanel({ game }) {
           {statusText(game)}
         </p>
         {game.isSpectator && (
-          <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-amber-900 ring-1 ring-inset ring-amber-700/20">
+          <p className="mt-1 inline-flex w-fit items-center gap-1.5 border border-gray-300 bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-700">
             {game.inviteRequired ? <Lock size={11} /> : <Eye size={11} />}
             {game.inviteRequired ? 'Invite-only table · Watching live' : 'Spectating live match'}
           </p>
