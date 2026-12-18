@@ -165,4 +165,84 @@
   .animate-scale-up {
     animation: scale-up 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   }
+
+  /* Anthropic-inspired hand-drawn cel "line boil": low-framerate discrete steps (~3.5-4 fps)
+     that gently wiggle ink contours and off-register washes like hand-traced paper frames. */
+  @keyframes hand-boil-ink {
+    0%,
+    100% {
+      transform: translate(0px, 0px) rotate(0deg) scale(1);
+    }
+    25% {
+      transform: translate(-0.45px, 0.35px) rotate(-1.25deg) scale(1.014, 0.988);
+    }
+    50% {
+      transform: translate(0.45px, -0.3px) rotate(0.95deg) scale(0.988, 1.014);
+    }
+    75% {
+      transform: translate(-0.2px, -0.4px) rotate(1.15deg) scale(1.008, 0.994);
+    }
+  }
+
+  @keyframes hand-boil-wash {
+    0%,
+    100% {
+      transform: translate(1.2px, 1.1px) rotate(0deg);
+    }
+    33% {
+      transform: translate(1.75px, 0.55px) rotate(1.5deg);
+    }
+    66% {
+      transform: translate(0.65px, 1.55px) rotate(-1.3deg);
+    }
+  }
+
+  @keyframes hand-boil-detail {
+    0%,
+    100% {
+      transform: translate(0px, 0px) rotate(0deg);
+    }
+    33% {
+      transform: translate(0.45px, -0.45px) rotate(1.7deg);
+    }
+    66% {
+      transform: translate(-0.45px, 0.35px) rotate(-1.4deg);
+    }
+  }
+
+  .salon-boil-ink {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: hand-boil-ink 0.96s steps(1, end) infinite;
+  }
+
+  .salon-boil-wash {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: hand-boil-wash 0.84s steps(1, end) infinite;
+  }
+
+  .salon-boil-detail {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: hand-boil-detail 0.76s steps(1, end) infinite;
+  }
+
+  .salon-delay-1 {
+    animation-delay: -0.23s;
+  }
+  .salon-delay-2 {
+    animation-delay: -0.49s;
+  }
+  .salon-delay-3 {
+    animation-delay: -0.73s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .salon-boil-ink,
+    .salon-boil-wash,
+    .salon-boil-detail {
+      animation: none !important;
+    }
+  }
 }

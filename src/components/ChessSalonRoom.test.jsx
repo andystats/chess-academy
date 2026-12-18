@@ -17,11 +17,20 @@ describe('ChessSalonRoom', () => {
   it('renders the Coach / AI Robot / Human room key and steers solo visitors to Coach or Robot when empty', () => {
     renderSalon({ games: [] });
 
-    // Room key entries
+    // Room key entries use the exact same hand-drawn character & chair glyphs as the tables
     const keyRegion = screen.getByLabelText(/Room key for players available in the salon/i);
     expect(keyRegion.textContent).toContain('Coach');
     expect(keyRegion.textContent).toContain('AI Robot');
     expect(keyRegion.textContent).toContain('Human');
+    const pathSignature = (el) =>
+      [...el.querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|');
+    expect(pathSignature(keyRegion.querySelector('[data-salon-glyph="coach"]'))).toBe(
+      pathSignature(document.querySelectorAll('[data-salon-glyph="coach"]')[1]),
+    );
+    expect(pathSignature(keyRegion.querySelector('[data-salon-glyph="robot"]'))).toBe(
+      pathSignature(document.querySelectorAll('[data-salon-glyph="robot"]')[1]),
+    );
+    expect(keyRegion.querySelector('[data-salon-chair="open"]')).toBeTruthy();
 
     // Solo visitor guidance banner
     expect(
