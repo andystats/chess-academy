@@ -71,7 +71,7 @@ describe('application routes', () => {
     renderAt('/lesson/classics/the-center');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Meet the center' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Practice Arena/i })).toHaveAttribute('href', '/arena');
+    expect(screen.getByRole('link', { name: /Bookish Training/i })).toHaveAttribute('href', '/lessons');
 
     fireEvent.click(screen.getByRole('button', { name: 'center' }));
     expect(
@@ -89,8 +89,15 @@ describe('application routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Grab a center square' })).toBeInTheDocument();
   });
 
-  it('surfaces interactive guided lessons with track filtering on the Arena home page', () => {
+  it('renders the super-minimal landing crossroads at / and the chapter lessons index at /lessons', () => {
     renderAt('/');
+    expect(screen.getByRole('heading', { level: 2, name: /Play by yourself/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Play with a friend/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Live training sesh/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Bookish training sesh/i })).toBeInTheDocument();
+
+    cleanup();
+    renderAt('/lessons');
     expect(
       screen.getByRole('heading', { name: /Guided lessons: what to look for/i }),
     ).toBeInTheDocument();

@@ -2,6 +2,7 @@ import { Navigate, Routes, Route } from 'react-router-dom';
 import AppHeader from './components/AppHeader.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import ArenaPage from './routes/ArenaPage.jsx';
+import LessonsPage from './routes/LessonsPage.jsx';
 import ScenarioPage from './routes/ScenarioPage.jsx';
 import FreePlayPage from './routes/FreePlayPage.jsx';
 import OnlineLobbyPage from './routes/OnlineLobbyPage.jsx';
@@ -26,14 +27,15 @@ export default function App() {
           <main>
             <Routes>
               <Route path="/" element={<ArenaPage />} />
-              <Route path="/training" element={<Navigate to="/" replace />} />
+              <Route path="/lessons" element={<LessonsPage />} />
+              <Route path="/arena" element={<LessonsPage />} />
+              <Route path="/training" element={<Navigate to="/lessons" replace />} />
               <Route path="/coach" element={<CoachPage />} />
               <Route path="/study/engine-xray" element={<CoachPage />} />
               <Route path="/my-system" element={<Navigate to="/coach" replace />} />
               <Route path="/my-system/*" element={<Navigate to="/coach" replace />} />
               <Route path="/lesson/*" element={<LessonPage />} />
-              <Route path="/glossary" element={<Navigate to="/" replace />} />
-              <Route path="/arena" element={<ArenaPage />} />
+              <Route path="/glossary" element={<Navigate to="/lessons" replace />} />
               <Route path="/arena/free" element={<FreePlayPage />} />
               <Route path="/arena/online" element={<OnlineLobbyPage />} />
               <Route path="/play/:gameId" element={<OnlinePlayPage />} />

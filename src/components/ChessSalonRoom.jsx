@@ -29,6 +29,13 @@ const ROLE_STYLES = {
     pipClass: 'bg-[#3d825e]',
     label: 'Human',
   },
+  book: {
+    fill: '#b8863b', // Warm ochre book accent for landing page
+    wash: '#f3e5c8',
+    stroke: '#191918',
+    pipClass: 'bg-[#b8863b]',
+    label: 'Bookish',
+  },
 };
 
 function buildGameParams(game, { watch = false } = {}) {
@@ -113,11 +120,8 @@ function parseOverheadPieces(placement, { whiteOnLeft = true, duckSquare = null 
 }
 
 /**
- * Shared 44x44 hand-drawn ink-and-wash character glyph rendered identically in BOTH
- * the Room Key and every occupied table chair, with gentle Anthropic-style cel line-boil.
- * - `coach`: An AI robot with antenna + round reading spectacles holding an open chess book!
- * - `robot`: Pure chess engine automaton with spring antenna & visor eyes.
- * - `human`: Human player with hand-sketched hair sweep.
+ * Shared 44x44 hand-drawn ink-and-wash character glyph rendered identically in
+ * the Room Key, every occupied table chair, and the minimal landing crossroads.
  */
 function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
   const palette = ROLE_STYLES[kind] || ROLE_STYLES.human;
@@ -131,7 +135,6 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
         className={clsx('salon-boil-wash', delayClass)}
       />
 
-      {/* Main hand-inked character portrait */}
       <g
         stroke={palette.stroke}
         strokeLinecap="round"
@@ -147,30 +150,24 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
 
         {kind === 'coach' && (
           <g strokeWidth="1.5">
-            {/* Robot chassis shoulders */}
             <path
               d="M10.4 35.8C12.2 30.2 16.0 27.7 21.6 27.7C27.1 27.7 30.8 30.2 32.7 35.9C29.4 38.1 25.6 39.1 21.4 39.1C17.2 39.1 13.4 37.9 10.4 35.8Z"
               fill={palette.fill}
             />
-            {/* Boxy hand-inked robot head + ear bolts (clearly a robot!) */}
             <path
               d="M14.2 12.2C17.6 11.6 25.6 11.7 28.8 12.3C29.5 15.4 29.4 20.3 28.6 23.1C25.2 23.7 17.8 23.6 14.4 23.0C13.6 20.1 13.7 15.2 14.2 12.2Z"
               fill="#ffffff"
             />
             <path d="M12.1 16.8H13.6M29.4 16.8H30.9" />
 
-            {/* Robot antenna + reading glasses + open chess book on secondary boil phase */}
             <g className={clsx('salon-boil-detail', delayClass)} strokeWidth="1.38">
-              {/* Antenna */}
               <path d="M21.6 11.7C21.3 9.9 22.0 8.6 21.7 7.3" fill="none" />
               <circle cx="21.7" cy="5.9" r="1.45" fill={palette.fill} />
-              {/* Round wire reading spectacles on the robot */}
               <circle cx="18.3" cy="17.2" r="2.2" fill="#ffffff" />
               <circle cx="24.8" cy="17.1" r="2.2" fill="#ffffff" />
               <circle cx="18.3" cy="17.2" r="0.75" fill={palette.stroke} stroke="none" />
               <circle cx="24.8" cy="17.1" r="0.75" fill={palette.stroke} stroke="none" />
               <path d="M20.5 17.1Q21.6 16.4 22.6 17.1" fill="none" />
-              {/* Open chess book held in front of chest */}
               <path
                 d="M13.5 26.8C16.2 25.8 19.2 26.2 21.6 27.6C24.0 26.2 27.0 25.8 29.7 26.8L29.3 34.4C26.7 33.5 23.9 33.9 21.6 35.2C19.3 33.9 16.5 33.5 13.9 34.4Z"
                 fill="#ffffff"
@@ -227,6 +224,28 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
           </g>
         )}
 
+        {kind === 'book' && (
+          <g strokeWidth="1.5">
+            {/* Hand-drawn open chess manual with bookmark ribbon */}
+            <g className={clsx('salon-boil-detail', delayClass)}>
+              <path
+                d="M10.8 14.2C14.6 12.8 18.6 13.3 21.6 15.2C24.6 13.3 28.6 12.8 32.4 14.2L31.9 28.6C28.3 27.3 24.5 27.8 21.6 29.6C18.7 27.8 14.9 27.3 11.3 28.6Z"
+                fill="#ffffff"
+              />
+              <path d="M21.6 15.2V29.6" />
+              <path
+                d="M21.6 29.6L20.1 33.8L21.9 32.4L23.5 34.0L22.3 29.5"
+                fill={palette.fill}
+                strokeWidth="1.2"
+              />
+              <path
+                d="M13.6 17.8H19.0M13.8 20.6H18.8M14.0 23.4H18.5M24.2 17.8H29.4M24.4 20.6H29.2M24.5 23.4H28.9"
+                strokeWidth="1.15"
+              />
+            </g>
+          </g>
+        )}
+
         <path
           d="M21.6 3.7C31.8 3.2 39.6 10.7 39.3 21.6C39.0 31.8 31.3 39.5 21.2 39.2C11.1 38.9 3.5 31.4 3.8 21.2C4.1 11.2 11.5 4.2 22.7 3.7"
           fill="none"
@@ -251,8 +270,10 @@ function SalonChairGlyph({ variant = 'open', side = 'right', delayClass = '' }) 
 
   return (
     <g data-salon-chair={variant} className={clsx('salon-boil-ink', delayClass)}>
-      <path
-        d="M10.8 10.2C16.8 9.3 26.8 9.5 32.2 10.5C33.3 16.8 33.1 27.2 32.0 33.6C26.2 34.5 16.8 34.3 10.9 33.4C9.8 26.8 10.0 16.5 10.8 10.2Z"
+      <circle
+        cx="21.5"
+        cy="22"
+        r="12.2"
         fill="#ffffff"
         stroke="#6b7280"
         strokeWidth="1.45"
@@ -324,15 +345,15 @@ export function SalonChairToken({ variant = 'open', size = 28, delayClass = '', 
 
 function OverheadSeat({ side, seat, delayClass = '' }) {
   const isLeft = side === 'left';
-  const glyphX = isLeft ? 15 : 181;
+  const glyphX = isLeft ? 10 : 186;
   const backArc = isLeft
-    ? 'M12.5 41.5C10.8 53.5 10.9 65.5 12.7 77.5'
-    : 'M227.5 41.5C229.2 53.5 229.1 65.5 227.3 77.5';
-  const pipCx = isLeft ? 62 : 178;
+    ? 'M7.5 43.5C5.8 55.5 5.9 67.5 7.7 79.5'
+    : 'M232.5 43.5C234.2 55.5 234.1 67.5 232.3 79.5';
+  const pipCx = isLeft ? 57 : 183;
 
   if (seat.state === 'open' || seat.state === 'reserved') {
     return (
-      <svg x={glyphX} y="37" width="44" height="44" viewBox="0 0 44 44" className="overflow-visible">
+      <svg x={glyphX} y="39" width="44" height="44" viewBox="0 0 44 44" className="overflow-visible">
         <SalonChairGlyph variant={seat.state} side={side} delayClass={delayClass} />
       </svg>
     );
@@ -341,12 +362,12 @@ function OverheadSeat({ side, seat, delayClass = '' }) {
   return (
     <g>
       <path d={backArc} fill="none" stroke="#191918" strokeWidth="2.3" strokeLinecap="round" />
-      <svg x={glyphX} y="37" width="44" height="44" viewBox="0 0 44 44" className="overflow-visible">
+      <svg x={glyphX} y="39" width="44" height="44" viewBox="0 0 44 44" className="overflow-visible">
         <SalonCharacterGlyph kind={seat.kind} delayClass={delayClass} />
       </svg>
       {seat.pieceColor && (
         <path
-          d={`M${pipCx} 55.6C${pipCx + 2.3} 55.4 ${pipCx + 4.0} 57.1 ${pipCx + 3.9} 59.5C${pipCx + 3.8} 61.8 ${pipCx + 2.1} 63.4 ${pipCx - 0.1} 63.3C${pipCx - 2.3} 63.2 ${pipCx - 3.9} 61.6 ${pipCx - 3.8} 59.3C${pipCx - 3.7} 57.1 ${pipCx - 2.1} 55.7 ${pipCx} 55.6Z`}
+          d={`M${pipCx} 57.6C${pipCx + 2.3} 57.4 ${pipCx + 4.0} 59.1 ${pipCx + 3.9} 61.5C${pipCx + 3.8} 63.8 ${pipCx + 2.1} 65.4 ${pipCx - 0.1} 65.3C${pipCx - 2.3} 65.2 ${pipCx - 3.9} 63.6 ${pipCx - 3.8} 61.3C${pipCx - 3.7} 59.1 ${pipCx - 2.1} 57.7 ${pipCx} 57.6Z`}
           fill={seat.pieceColor === 'white' ? '#ffffff' : '#191918'}
           stroke="#191918"
           strokeWidth="1.35"
@@ -385,6 +406,10 @@ function OverheadChessPiece({ piece, cellSize = 7 }) {
   );
 }
 
+/**
+ * Hand-sketched ROUND pedestal café chess table floating directly on open white space
+ * (breaking out of rectangular box-in-box nesting — the 8x8 chessboard is the sole square).
+ */
 function OverheadTableIllustration({
   leftSeat,
   rightSeat,
@@ -402,33 +427,40 @@ function OverheadTableIllustration({
 
   return (
     <svg
-      viewBox="0 0 240 118"
+      viewBox="0 0 240 124"
       fill="none"
       aria-hidden="true"
       focusable="false"
-      className="h-24 w-full select-none overflow-visible"
+      className="h-28 w-full select-none overflow-visible"
     >
       <OverheadSeat side="left" seat={leftSeat} delayClass={leftDelay} />
       <OverheadSeat side="right" seat={rightSeat} delayClass={rightDelay} />
 
-      {/* Hand-drawn tabletop contour on pure white */}
+      {/* Off-register soft circular shadow crescent under the round café table */}
       <path
-        d="M75.5 14.5C98.5 13.1 141.5 13.4 164.5 14.8C166.8 38.5 166.5 80.2 164.1 103.5C141.2 105.0 98.5 104.6 75.4 103.3C73.1 79.6 73.4 38.2 75.5 14.5Z"
-        fill="#ffffff"
-        stroke="#191918"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M80.2 19.2C101.0 18.1 139.0 18.3 159.8 19.4C161.6 40.8 161.3 77.8 159.5 98.8C138.6 99.9 101.0 99.6 80.1 98.6C78.4 77.5 78.6 40.5 80.2 19.2Z"
-        fill="none"
-        stroke="#e5e7eb"
-        strokeWidth="1"
+        d="M122 10.5C151.5 10.1 174.2 32.8 173.8 62.5C173.4 91.9 150.6 114.4 121.2 114.1C91.9 113.8 69.4 91.1 69.8 61.8C70.2 32.6 92.8 10.9 122 10.5Z"
+        fill="#f3f4f6"
       />
 
-      {/* Simplified 8x8 overhead chessboard (56x56 at x=92, y=31) */}
-      <g transform="translate(92, 31)" data-salon-chessboard="8x8">
+      {/* Hand-drawn ROUND café tabletop contour on pure white */}
+      <path
+        d="M120.2 8.2C149.8 7.6 172.6 30.6 172.1 60.8C171.6 90.4 148.8 112.9 119.4 112.5C90.1 112.1 67.5 89.4 68.0 59.9C68.5 30.5 91.1 8.8 120.2 8.2Z"
+        fill="#ffffff"
+        stroke="#191918"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M159.5 93.5C150.2 103.8 136.4 109.8 120.8 110.1"
+        fill="none"
+        stroke="#191918"
+        strokeWidth="0.95"
+        opacity="0.4"
+        strokeLinecap="round"
+      />
+
+      {/* Simplified 8x8 overhead chessboard centered on the round café table */}
+      <g transform="translate(92, 32)" data-salon-chessboard="8x8">
         <rect x="0" y="0" width={boardSize} height={boardSize} fill="#ffffff" />
         {[0, 1, 2, 3, 4, 5, 6, 7].map((row) =>
           [0, 1, 2, 3, 4, 5, 6, 7].map((col) =>
@@ -467,25 +499,25 @@ function OverheadTableIllustration({
           d={`M-0.4 -0.3C18.2 -1.0 37.8 -0.8 ${boardSize + 0.4} -0.2C${boardSize + 1.0} 18.4 ${boardSize + 0.8} 37.6 ${boardSize + 0.3} ${boardSize + 0.4}C37.5 ${boardSize + 1.0} 18.0 ${boardSize + 0.8} -0.3 ${boardSize + 0.3}C-0.9 37.5 -0.8 18.2 -0.4 -0.3Z`}
           fill="none"
           stroke="#191918"
-          strokeWidth="1.45"
+          strokeWidth="1.4"
           strokeLinecap="round"
         />
       </g>
 
-      {/* Open chess manual next to the Coach's board */}
+      {/* Open chess manual curved onto the top arc of the Coach's round table */}
       {accent === 'coach' && (
         <g stroke="#191918" strokeWidth="1.05" strokeLinecap="round" strokeLinejoin="round">
           <path
-            d="M81.2 20.5C83.5 19.8 85.8 20.1 87.6 21.1C89.4 20.1 91.7 19.8 94.0 20.5L93.8 27.6C91.6 27.0 89.4 27.3 87.6 28.2C85.8 27.3 83.6 27.0 81.4 27.6Z"
+            d="M113.4 17.5C115.7 16.8 118.0 17.1 119.8 18.1C121.6 17.1 123.9 16.8 126.2 17.5L126.0 24.4C123.8 23.8 121.6 24.1 119.8 25.0C118.0 24.1 115.8 23.8 113.6 24.4Z"
             fill="#f6d5c9"
           />
-          <line x1="87.6" y1="21.1" x2="87.6" y2="28.2" />
+          <line x1="119.8" y1="18.1" x2="119.8" y2="25.0" />
         </g>
       )}
       {(accent === 'robot' || isLive) && (
-        <g stroke="#191918" strokeWidth="1.1" strokeLinecap="round">
-          <path d="M111.0 21.0C117.0 20.6 123.0 20.7 129.0 21.1L128.8 26.6L111.2 26.5Z" fill="#ffffff" />
-          <line x1="120" y1="21.0" x2="120" y2="26.5" />
+        <g stroke="#191918" strokeWidth="1.05" strokeLinecap="round">
+          <path d="M111.5 18.5C117.2 18.1 122.8 18.2 128.5 18.6L128.3 23.8L111.7 23.7Z" fill="#ffffff" />
+          <line x1="120" y1="18.5" x2="120" y2="23.7" />
         </g>
       )}
     </svg>
@@ -504,141 +536,119 @@ export default function ChessSalonRoom({
   const liveHumanMatches = games.filter((g) => g.status === 'active' || Boolean(g.joiner_id)).length;
 
   return (
-    <section
-      aria-labelledby="salon-floor-heading"
-      className="border-3 border-foreground bg-white p-5 sm:p-6"
-    >
-      {/* Brutalist Header + 1:1 Hand-Drawn Key */}
-      <div className="flex flex-col gap-4 border-b-2 border-foreground pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <section aria-labelledby="salon-floor-heading" className="bg-white">
+      {/* Un-boxed open header + inline Room Key */}
+      <div className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-baseline gap-3">
           <h2
             id="salon-floor-heading"
-            className="font-display text-xl font-bold uppercase tracking-tight text-foreground"
+            className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-gray-400"
           >
-            Floorplan
+            Floor
           </h2>
-          <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider text-gray-500">
+          <span className="font-mono text-xs text-gray-500">
             {openHumanSeats} open · {liveHumanMatches} live
-          </p>
+          </span>
         </div>
 
         <div aria-label="Room key for players available in the salon">
           <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
             <li className="flex items-center gap-1.5">
-              <SalonAvatarToken kind="coach" size={30} />
+              <SalonAvatarToken kind="coach" size={28} />
               <span className="font-semibold text-foreground">
                 Coach <span className="font-mono text-[10px] font-normal text-gray-500">(AI + Book)</span>
               </span>
             </li>
             <li className="flex items-center gap-1.5">
-              <SalonAvatarToken kind="robot" size={30} delayClass="salon-delay-1" />
+              <SalonAvatarToken kind="robot" size={28} delayClass="salon-delay-1" />
               <span className="font-semibold text-foreground">AI Robot</span>
             </li>
             <li className="flex items-center gap-1.5">
-              <SalonAvatarToken kind="human" size={30} delayClass="salon-delay-2" />
+              <SalonAvatarToken kind="human" size={28} delayClass="salon-delay-2" />
               <span className="font-semibold text-foreground">Human</span>
             </li>
             <li className="flex items-center gap-1.5 text-gray-500">
-              <SalonChairToken variant="open" size={26} delayClass="salon-delay-3" />
+              <SalonChairToken variant="open" size={24} delayClass="salon-delay-3" />
               <span>Open chair</span>
             </li>
           </ul>
         </div>
       </div>
 
-      {/* Solo-visitor line when no humans are seated */}
       {noHumansPresent && (
-        <p className="border-b border-gray-200 py-3 text-xs leading-5 text-gray-600">
+        <p className="mb-2 text-xs leading-5 text-gray-500">
           <strong className="font-semibold text-foreground">
             Arrived solo? Two tables are already waiting for you.
           </strong>{' '}
-          Sit across from the book-trained Coach Robot (01) or Stockfish Robot (02), or host Table 03.
+          Pull up a chair across from the Coach Robot or Stockfish Robot, or open a table for a friend.
         </p>
       )}
 
-      {/* Brutalist Floorplan Grid */}
-      <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Open, staggered café floorplan — zero card boxes, round tables floating on white */}
+      <ul className="mt-4 grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2">
         {/* TABLE 01: Coach (AI Robot + Chess Books) */}
-        <li className="flex flex-col justify-between border-2 border-foreground bg-white p-4">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                01 / AI + BOOK
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-foreground">
-                <span className={clsx('h-2 w-2', ROLE_STYLES.coach.pipClass)} />
-                Open
-              </span>
-            </div>
+        <li className="group flex flex-col items-center text-center">
+          <Link to="/coach" tabIndex={-1} aria-hidden="true" className="w-full max-w-[260px]">
+            <OverheadTableIllustration
+              accent="coach"
+              leftSeat={{ state: 'occupied', kind: 'coach', pieceColor: 'black' }}
+              rightSeat={{ state: 'open' }}
+              placement={COACH_PLACEMENT}
+              whiteOnLeft={false}
+              leftDelay="salon-delay-1"
+              rightDelay="salon-delay-3"
+            />
+          </Link>
 
-            <div className="my-2">
-              <OverheadTableIllustration
-                accent="coach"
-                leftSeat={{ state: 'occupied', kind: 'coach', pieceColor: 'black' }}
-                rightSeat={{ state: 'open' }}
-                placement={COACH_PLACEMENT}
-                whiteOnLeft={false}
-                leftDelay="salon-delay-1"
-                rightDelay="salon-delay-3"
-              />
-            </div>
-
-            <h3 className="font-display text-base font-bold uppercase tracking-tight text-foreground">
-              Grandmaster Coach
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-gray-600">
-              AI robot trained on chess books. Evaluates while you think; grades your move before replying.
-            </p>
+          <div className="mt-1 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
+            <span className={clsx('h-1.5 w-1.5 rounded-full', ROLE_STYLES.coach.pipClass)} />
+            <span>01 / AI + BOOK</span>
           </div>
-
+          <h3 className="mt-1 font-display text-base font-bold uppercase tracking-tight text-foreground">
+            Grandmaster Coach
+          </h3>
+          <p className="mt-0.5 max-w-[16rem] text-xs leading-5 text-gray-500">
+            Robot who read the classics. Guides you pre-move and grades each move.
+          </p>
           <Link
             to="/coach"
-            className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 border-2 border-foreground bg-white px-4 font-display text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:bg-foreground hover:text-white"
+            className="mt-2.5 inline-flex items-center gap-1.5 border-b-2 border-foreground pb-0.5 font-mono text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:border-brand-600 hover:text-brand-600"
           >
             Sit with Coach
-            <ArrowRight size={14} />
+            <ArrowRight size={13} />
           </Link>
         </li>
 
-        {/* TABLE 02: Stockfish AI Robot */}
-        <li className="flex flex-col justify-between border-2 border-foreground bg-white p-4">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                02 / ENGINE
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-foreground">
-                <span className={clsx('h-2 w-2', ROLE_STYLES.robot.pipClass)} />
-                Open
-              </span>
-            </div>
+        {/* TABLE 02: Stockfish AI Robot (staggered half-beat lower on desktop for organic café spacing) */}
+        <li className="group flex flex-col items-center text-center sm:mt-8">
+          <Link to="/arena/free" tabIndex={-1} aria-hidden="true" className="w-full max-w-[260px]">
+            <OverheadTableIllustration
+              accent="robot"
+              leftSeat={{ state: 'occupied', kind: 'robot', pieceColor: 'black' }}
+              rightSeat={{ state: 'open' }}
+              placement={ROBOT_PLACEMENT}
+              whiteOnLeft={false}
+              leftDelay="salon-delay-2"
+              rightDelay="salon-delay-1"
+            />
+          </Link>
 
-            <div className="my-2">
-              <OverheadTableIllustration
-                accent="robot"
-                leftSeat={{ state: 'occupied', kind: 'robot', pieceColor: 'black' }}
-                rightSeat={{ state: 'open' }}
-                placement={ROBOT_PLACEMENT}
-                whiteOnLeft={false}
-                leftDelay="salon-delay-2"
-                rightDelay="salon-delay-1"
-              />
-            </div>
-
-            <h3 className="font-display text-base font-bold uppercase tracking-tight text-foreground">
-              Stockfish Robot
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-gray-600">
-              Unassisted engine match at your chosen rating. Standard or Duck variants.
-            </p>
+          <div className="mt-1 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
+            <span className={clsx('h-1.5 w-1.5 rounded-full', ROLE_STYLES.robot.pipClass)} />
+            <span>02 / ENGINE</span>
           </div>
-
+          <h3 className="mt-1 font-display text-base font-bold uppercase tracking-tight text-foreground">
+            Stockfish Robot
+          </h3>
+          <p className="mt-0.5 max-w-[16rem] text-xs leading-5 text-gray-500">
+            Unassisted solo match at your chosen rating.
+          </p>
           <Link
             to="/arena/free"
-            className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 border-2 border-foreground bg-white px-4 font-display text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:bg-foreground hover:text-white"
+            className="mt-2.5 inline-flex items-center gap-1.5 border-b-2 border-foreground pb-0.5 font-mono text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:border-brand-600 hover:text-brand-600"
           >
             Play the Robot
-            <ArrowRight size={14} />
+            <ArrowRight size={13} />
           </Link>
         </li>
 
@@ -668,80 +678,69 @@ export default function ChessSalonRoom({
               ? { state: 'occupied', kind: 'human', pieceColor: 'black' }
               : unoccupiedSeat;
 
-          const whiteLabel = hostIsWhite ? hostName : isActive ? joinerName : isInviteOnly ? 'Invite only' : 'Open seat';
-          const blackLabel = !hostIsWhite ? hostName : isActive ? joinerName : isInviteOnly ? 'Invite only' : 'Open seat';
+          const whiteLabel = hostIsWhite ? hostName : isActive ? joinerName : isInviteOnly ? 'Invite only' : 'Open';
+          const blackLabel = !hostIsWhite ? hostName : isActive ? joinerName : isInviteOnly ? 'Invite only' : 'Open';
 
           const watchHref = buildGameParams(game, { watch: true });
           const playHref = buildGameParams(game, { watch: false });
           const delayA = index % 2 === 0 ? 'salon-delay-3' : 'salon-delay-1';
           const delayB = index % 2 === 0 ? 'salon-delay-1' : 'salon-delay-2';
+          const stagger = index % 2 === 1;
 
           return (
             <li
               key={game.id}
-              className="flex flex-col justify-between border-2 border-foreground bg-white p-4"
+              className={clsx('flex flex-col items-center text-center', stagger && 'sm:mt-8')}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                    {tableNum} / {variantMeta.pickerLabel || game.variant}
-                  </span>
-
-                  {isActive ? (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#3d825e]">
-                      <span className="h-2 w-2 animate-pulse bg-[#3d825e]" />
-                      Live · Move {moveCount}
-                    </span>
-                  ) : isInviteOnly ? (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                      <Lock size={11} />
-                      Invite Only
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-foreground">
-                      <span className={clsx('h-2 w-2', ROLE_STYLES.human.pipClass)} />
-                      Open
-                    </span>
-                  )}
-                </div>
-
-                <div className="my-2">
-                  <OverheadTableIllustration
-                    accent="human"
-                    leftSeat={leftSeat}
-                    rightSeat={rightSeat}
-                    isLive={isActive}
-                    placement={placement}
-                    duckSquare={duckSquare}
-                    whiteOnLeft
-                    leftDelay={delayA}
-                    rightDelay={delayB}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 shrink-0 border border-foreground bg-white" />
-                    <span className="truncate font-display font-bold uppercase tracking-tight text-foreground">
-                      {whiteLabel}
-                    </span>
-                  </div>
-                  <span className="font-mono text-[10px] uppercase text-gray-400">vs</span>
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate font-display font-bold uppercase tracking-tight text-foreground">
-                      {blackLabel}
-                    </span>
-                    <span className="h-2.5 w-2.5 shrink-0 bg-foreground" />
-                  </div>
-                </div>
+              <div className="w-full max-w-[260px]">
+                <OverheadTableIllustration
+                  accent="human"
+                  leftSeat={leftSeat}
+                  rightSeat={rightSeat}
+                  isLive={isActive}
+                  placement={placement}
+                  duckSquare={duckSquare}
+                  whiteOnLeft
+                  leftDelay={delayA}
+                  rightDelay={delayB}
+                />
               </div>
 
-              <div className="mt-4 flex items-center gap-2">
+              <div className="mt-1 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                {isActive ? (
+                  <>
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3d825e]" />
+                    <span className="text-[#3d825e]">
+                      {tableNum} / Live · Move {moveCount}
+                    </span>
+                  </>
+                ) : isInviteOnly ? (
+                  <>
+                    <Lock size={10} />
+                    <span>{tableNum} / Invite Only</span>
+                  </>
+                ) : (
+                  <>
+                    <span className={clsx('h-1.5 w-1.5 rounded-full', ROLE_STYLES.human.pipClass)} />
+                    <span>
+                      {tableNum} / {variantMeta.pickerLabel || game.variant}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h3 className="mt-1 font-display text-base font-bold uppercase tracking-tight text-foreground">
+                <span>{whiteLabel}</span>{' '}
+                <span className="font-mono text-xs font-normal text-gray-400">vs</span>{' '}
+                <span>{blackLabel}</span>
+              </h3>
+
+              <div className="mt-2.5 flex items-center gap-4">
                 {isOwnTable ? (
                   <>
                     <Link
                       to={playHref}
-                      className="inline-flex min-h-10 flex-1 items-center justify-center border-2 border-foreground bg-foreground px-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-brand-600"
+                      className="inline-flex items-center gap-1 border-b-2 border-foreground pb-0.5 font-mono text-xs font-bold uppercase tracking-wider text-foreground hover:border-brand-600 hover:text-brand-600"
                     >
                       Open Board
                     </Link>
@@ -749,7 +748,7 @@ export default function ChessSalonRoom({
                       <button
                         type="button"
                         onClick={() => onCancel(game)}
-                        className="inline-flex min-h-10 items-center justify-center border-2 border-foreground bg-white px-3 font-display text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:border-red-600 hover:text-red-600"
+                        className="font-mono text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-red-600"
                       >
                         Close
                       </button>
@@ -759,9 +758,9 @@ export default function ChessSalonRoom({
                   <Link
                     to={watchHref}
                     aria-label={`Watch ${hostName}'s ${variantMeta.pickerLabel || 'chess'} table`}
-                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 border-2 border-foreground bg-white px-4 font-display text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:bg-foreground hover:text-white"
+                    className="inline-flex items-center gap-1.5 border-b-2 border-foreground pb-0.5 font-mono text-xs font-bold uppercase tracking-wider text-foreground hover:border-brand-600 hover:text-brand-600"
                   >
-                    <Eye size={14} />
+                    <Eye size={13} />
                     {isActive ? 'Watch Live Match' : 'Watch Table'}
                   </Link>
                 ) : (
@@ -770,17 +769,17 @@ export default function ChessSalonRoom({
                       type="button"
                       onClick={() => onJoin?.(game)}
                       aria-label={`Sit and play against ${hostName}`}
-                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 border-2 border-foreground bg-foreground px-3.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-brand-600"
+                      className="inline-flex items-center gap-1.5 border-b-2 border-foreground pb-0.5 font-mono text-xs font-bold uppercase tracking-wider text-foreground hover:border-brand-600 hover:text-brand-600"
                     >
                       Sit & Play
-                      <ArrowRight size={14} />
+                      <ArrowRight size={13} />
                     </button>
                     <Link
                       to={watchHref}
                       aria-label={`Watch ${hostName}'s open table`}
-                      className="inline-flex min-h-10 items-center justify-center gap-1.5 border-2 border-foreground bg-white px-3 font-display text-xs font-bold uppercase tracking-wider text-foreground transition-colors hover:bg-foreground hover:text-white"
+                      className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-wider text-gray-500 hover:text-foreground"
                     >
-                      <Eye size={14} />
+                      <Eye size={13} />
                       Watch
                     </Link>
                   </>
@@ -790,46 +789,39 @@ export default function ChessSalonRoom({
           );
         })}
 
-        {/* Only show the empty human table placeholder when no human tables exist yet */}
+        {/* Floating open round table when room has no human tables yet */}
         {noHumansPresent && (
-          <li className="flex flex-col justify-between border-2 border-dashed border-gray-300 bg-white p-4 transition-colors hover:border-foreground">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                  03 / HUMAN
-                </span>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-gray-400">
-                  2 free
-                </span>
-              </div>
-
-              <div className="my-2">
-                <OverheadTableIllustration
-                  accent="human"
-                  leftSeat={{ state: 'open' }}
-                  rightSeat={{ state: 'open' }}
-                  placement={START_PLACEMENT}
-                  whiteOnLeft
-                  leftDelay="salon-delay-2"
-                  rightDelay="salon-delay-3"
-                />
-              </div>
-
-              <h3 className="font-display text-base font-bold uppercase tracking-tight text-foreground">
-                Open a Human Table
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-gray-500">
-                Public table or invite-only link.
-              </p>
-            </div>
-
+          <li className="flex flex-col items-center text-center">
             <button
               type="button"
               onClick={onFocusHostForm}
-              className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 border-2 border-gray-300 bg-white px-4 font-display text-xs font-bold uppercase tracking-wider text-gray-700 transition-colors hover:border-foreground hover:text-foreground"
+              aria-label="Host a new human table"
+              className="w-full max-w-[260px] opacity-85 transition-opacity hover:opacity-100 focus:outline-none"
             >
-              <Plus size={14} />
-              Host Table
+              <OverheadTableIllustration
+                accent="human"
+                leftSeat={{ state: 'open' }}
+                rightSeat={{ state: 'open' }}
+                placement={START_PLACEMENT}
+                whiteOnLeft
+                leftDelay="salon-delay-2"
+                rightDelay="salon-delay-3"
+              />
+            </button>
+
+            <span className="mt-1 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
+              03 / HUMAN · 2 FREE
+            </span>
+            <h3 className="mt-1 font-display text-base font-bold uppercase tracking-tight text-foreground">
+              Empty Table
+            </h3>
+            <button
+              type="button"
+              onClick={onFocusHostForm}
+              className="mt-2 inline-flex items-center gap-1 border-b border-gray-400 pb-0.5 font-mono text-xs uppercase tracking-wider text-gray-600 transition-colors hover:border-foreground hover:text-foreground"
+            >
+              <Plus size={12} />
+              Open this table
             </button>
           </li>
         )}

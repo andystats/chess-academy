@@ -53,7 +53,7 @@ function ScenarioView({ scenario }) {
 
   return (
     <div>
-      <BackLink to="/arena" label="Practice Arena" />
+      <BackLink to="/lessons" label="Bookish Training" />
       <EngineGameView
         game={game}
         panel={
@@ -65,7 +65,7 @@ function ScenarioView({ scenario }) {
             onSkillLevelChange={setSkillLevel}
           >
             {body.goal && (
-              <div className="flex items-start gap-2 border-3 border-foreground bg-brand-50 px-4 py-3 text-sm text-gray-700">
+              <div className="flex items-start gap-2 border-l-3 border-foreground bg-white pl-3 text-sm text-gray-700">
                 <Target className="mt-0.5 shrink-0 text-brand-500" size={18} />
                 <span>{body.goal}</span>
               </div>

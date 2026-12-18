@@ -267,8 +267,8 @@ export default function NimzoCoach({
     <section
       className={
         embedded
-          ? 'flex h-full min-h-0 flex-col bg-[#fbfaf4]'
-          : 'overflow-hidden border-2 border-foreground bg-[#fbfaf4]'
+          ? 'flex h-full min-h-0 flex-col bg-white'
+          : 'overflow-hidden border-2 border-foreground bg-white'
       }
       aria-labelledby="nimzo-coach-title"
     >
@@ -448,7 +448,7 @@ export default function NimzoCoach({
             </div>
           ) : (
             <div className="space-y-3" aria-live="polite">
-              <div className="ml-auto max-w-[90%] border border-gray-300 bg-[#fbfaf4] px-3 py-2 text-xs font-semibold leading-5 text-gray-800">
+              <div className="ml-auto max-w-[90%] border border-gray-300 bg-white px-3 py-2 text-xs font-semibold leading-5 text-gray-800">
                 {exchange.question}
               </div>
               <div className="border-l-4 border-brand-400 pl-3.5">
@@ -469,7 +469,7 @@ export default function NimzoCoach({
                   </ul>
                 )}
                 {exchange.answer.engine && (
-                  <p className="mt-3 flex gap-2 border border-gray-300 bg-[#fbfaf4] px-2.5 py-2 text-xs leading-5 text-gray-600">
+                  <p className="mt-3 flex gap-2 border border-gray-300 bg-white px-2.5 py-2 text-xs leading-5 text-gray-600">
                     <Cpu className="mt-0.5 shrink-0 text-gray-500" size={14} />
                     <span>
                       <strong className="text-gray-800">Engine note:</strong> {exchange.answer.engine}

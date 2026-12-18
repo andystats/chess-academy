@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Loader2, Lock, EyeOff } from 'lucide-react';
+import { ArrowRight, Loader2, Lock, EyeOff } from 'lucide-react';
+import clsx from 'clsx';
 import ChessSalonRoom from '../components/ChessSalonRoom.jsx';
 import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
-import SegmentedControl from '../components/ui/SegmentedControl.jsx';
 import { useProfile } from '../profile/ProfileContext.jsx';
 import {
   loadDisplayName,
@@ -19,10 +19,9 @@ import {
   joinVercelMatch,
 } from '../online/vercelOnlineApi.js';
 
-const VARIANT_OPTIONS = Object.entries(VARIANTS).map(([value, { pickerLabel, sublabel }]) => ({
+const VARIANT_OPTIONS = Object.entries(VARIANTS).map(([value, { pickerLabel }]) => ({
   value,
   label: pickerLabel,
-  sublabel,
 }));
 
 const COLOR_OPTIONS = [
@@ -211,41 +210,41 @@ export default function OnlineLobbyPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      <section className="mx-auto max-w-6xl px-4 py-6 md:py-8">
-        <div className="flex flex-col gap-1 border-b-3 border-foreground pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+      <section className="mx-auto max-w-6xl px-4 py-8 md:py-10">
+        {/* Clean un-boxed title row */}
+        <div className="flex flex-col gap-1 pb-6 sm:flex-row sm:items-baseline sm:justify-between">
           <h1 className="font-display text-3xl font-extrabold uppercase tracking-tight text-foreground sm:text-4xl">
             Chess Salon
           </h1>
           <p className="text-xs text-gray-500 sm:text-sm">
-            Join an open chair, watch live boards, or play the Coach or Stockfish Robot.
+            Take an open chair, watch live boards, or open a table for a friend.
           </p>
         </div>
 
         {loading ? (
-          <div className="mt-24 flex flex-col items-center justify-center gap-4 text-gray-400">
-            <Loader2 className="animate-spin" size={32} />
+          <div className="mt-20 flex flex-col items-center justify-center gap-4 text-gray-400">
+            <Loader2 className="animate-spin" size={28} />
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.25em]">
               Loading Salon…
             </p>
           </div>
         ) : !backendConfigured ? (
-          <div className="mt-10">
+          <div className="mt-8">
             <RealtimeNotConfigured />
           </div>
         ) : (
           <>
             {error && (
-              <div className="mt-6 border-2 border-red-300 bg-white p-4 text-left">
+              <div className="mb-8 border-l-3 border-red-600 pl-4 text-left">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-red-600">
                   {error.context}
                 </p>
-                <p className="mt-1 text-sm font-semibold text-red-700">{error.message}</p>
-                {error.hint && <p className="mt-1 text-xs text-red-600/80">{error.hint}</p>}
+                <p className="mt-0.5 text-sm font-semibold text-red-700">{error.message}</p>
               </div>
             )}
 
-            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-              {/* Illustrated White Chess Salon Floorplan */}
+            <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start">
+              {/* Open Salon Floorplan (zero outer box) */}
               <div className="lg:col-span-8">
                 <ChessSalonRoom
                   games={games}
@@ -256,205 +255,234 @@ export default function OnlineLobbyPage() {
                 />
               </div>
 
-              {/* Clean White Host Table Panel */}
-              <div id="create-game-form" className="lg:col-span-4">
-                <div className="sticky top-6 border-3 border-foreground bg-white p-5 sm:p-6">
-                  <h2 className="font-display text-xl font-bold uppercase tracking-tight text-foreground">
-                    Host a Table
-                  </h2>
-                  <p className="mt-1 text-xs leading-5 text-gray-500">
-                    Choose rules and table privacy, then share your link or wait in the salon.
-                  </p>
+              {/* Open Un-Boxed Host Controls separated only by a thin hairline */}
+              <div
+                id="create-game-form"
+                className="border-t border-gray-200 pt-8 lg:col-span-4 lg:sticky lg:top-20 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0"
+              >
+                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-gray-400">
+                  Host a Table
+                </h2>
 
-                  <div className="mt-6 flex flex-col gap-5 text-left">
-                    <div>
-                      <label
-                        htmlFor="lobby-display-name"
-                        className="mb-2 block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500"
-                      >
-                        Playing As
-                      </label>
-                      <input
-                        id="lobby-display-name"
-                        type="text"
-                        value={displayName}
-                        maxLength={20}
-                        placeholder="Player"
-                        onChange={(event) => setDisplayName(event.target.value)}
-                        onBlur={() => saveDisplayName(displayName.trim())}
-                        className="w-full border-2 border-gray-300 bg-white px-3.5 py-2.5 font-display text-sm font-bold uppercase tracking-tight text-foreground placeholder:text-gray-300 focus:border-foreground focus:outline-none"
-                      />
+                <div className="mt-6 flex flex-col gap-6 text-left">
+                  {/* Underline input instead of a 4-sided box */}
+                  <div>
+                    <label
+                      htmlFor="lobby-display-name"
+                      className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500"
+                    >
+                      Your Name
+                    </label>
+                    <input
+                      id="lobby-display-name"
+                      type="text"
+                      value={displayName}
+                      maxLength={20}
+                      placeholder="Player"
+                      onChange={(event) => setDisplayName(event.target.value)}
+                      onBlur={() => saveDisplayName(displayName.trim())}
+                      className="mt-1 w-full border-b-2 border-foreground bg-transparent py-2 font-display text-base font-bold uppercase tracking-tight text-foreground placeholder:text-gray-300 focus:border-brand-600 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Clean typographic underline tabs for Variant (no stacked boxes) */}
+                  <div>
+                    <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
+                      Rules
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                      {VARIANT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setVariant(opt.value)}
+                          aria-pressed={variant === opt.value}
+                          className={clsx(
+                            'border-b-2 pb-1 font-display text-sm font-bold uppercase tracking-tight transition-colors',
+                            variant === opt.value
+                              ? 'border-foreground text-foreground'
+                              : 'border-transparent text-gray-400 hover:text-foreground',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
+                  </div>
 
-                    <div>
-                      <span className="mb-2 block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
-                        Variant
-                      </span>
-                      <SegmentedControl
-                        options={VARIANT_OPTIONS}
-                        value={variant}
-                        onChange={setVariant}
-                        className="grid grid-cols-1 gap-2"
-                        buttonClassName="w-full items-start px-3.5 py-2.5 text-left"
-                      />
-                    </div>
-
-                    {variant === 'duck-decay' && (
-                      <div className="border-2 border-gray-200 bg-white p-3.5">
-                        <div className="grid grid-cols-2 gap-3">
-                          <label className="block">
-                            <span className="mb-1.5 block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-gray-500">
-                              Decay Lasts
-                            </span>
-                            <input
-                              type="number"
-                              min="1"
-                              max="9"
-                              value={decaySettings.decayTurns}
-                              onChange={(event) =>
-                                setDecaySettings((current) => ({
-                                  ...current,
-                                  decayTurns: clampDecaySetting(event.target.value),
-                                }))
-                              }
-                              className="w-full border-2 border-gray-300 bg-white px-3 py-1.5 font-display text-base font-bold text-foreground focus:border-foreground focus:outline-none"
-                            />
-                          </label>
-                          <label className="block">
-                            <span className="mb-1.5 block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-gray-500">
-                              Breaks At
-                            </span>
-                            <input
-                              type="number"
-                              min="1"
-                              max="9"
-                              value={decaySettings.breakHits}
-                              onChange={(event) =>
-                                setDecaySettings((current) => ({
-                                  ...current,
-                                  breakHits: clampDecaySetting(event.target.value),
-                                }))
-                              }
-                              className="w-full border-2 border-gray-300 bg-white px-3 py-1.5 font-display text-base font-bold text-foreground focus:border-foreground focus:outline-none"
-                            />
-                          </label>
-                        </div>
-
-                        <label className="mt-3 flex items-center justify-between gap-3 border-t border-gray-200 pt-3">
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-gray-600">
-                            Prime charges (lift / repair)
+                  {variant === 'duck-decay' && (
+                    <div className="space-y-3 border-l-2 border-gray-200 pl-4">
+                      <div className="flex items-center gap-6">
+                        <label className="block">
+                          <span className="block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                            Decay turns
                           </span>
                           <input
-                            type="checkbox"
-                            checked={decaySettings.prime}
+                            type="number"
+                            min="1"
+                            max="9"
+                            value={decaySettings.decayTurns}
                             onChange={(event) =>
                               setDecaySettings((current) => ({
                                 ...current,
-                                prime: event.target.checked,
+                                decayTurns: clampDecaySetting(event.target.value),
                               }))
                             }
-                            className="h-4 w-4 border-2 border-foreground accent-foreground"
+                            className="mt-1 w-14 border-b-2 border-foreground bg-transparent py-1 font-display text-base font-bold text-foreground focus:outline-none"
                           />
                         </label>
-                        {decaySettings.prime && (
-                          <label className="mt-3 block">
-                            <span className="mb-1.5 block font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-gray-500">
-                              Charges Each
-                            </span>
-                            <input
-                              type="number"
-                              min="1"
-                              max="9"
-                              value={decaySettings.charges}
-                              onChange={(event) =>
-                                setDecaySettings((current) => ({
-                                  ...current,
-                                  charges: clampDecaySetting(event.target.value),
-                                }))
-                              }
-                              className="w-full border-2 border-gray-300 bg-white px-3 py-1.5 font-display text-base font-bold text-foreground focus:border-foreground focus:outline-none"
-                            />
-                          </label>
-                        )}
+                        <label className="block">
+                          <span className="block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                            Breaks at
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="9"
+                            value={decaySettings.breakHits}
+                            onChange={(event) =>
+                              setDecaySettings((current) => ({
+                                ...current,
+                                breakHits: clampDecaySetting(event.target.value),
+                              }))
+                            }
+                            className="mt-1 w-14 border-b-2 border-foreground bg-transparent py-1 font-display text-base font-bold text-foreground focus:outline-none"
+                          />
+                        </label>
                       </div>
-                    )}
 
-                    <div>
-                      <span className="mb-2 block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
-                        Play Side
-                      </span>
-                      <SegmentedControl
-                        options={COLOR_OPTIONS}
-                        value={hostColor}
-                        onChange={setHostColor}
-                        buttonClassName="flex-1"
-                      />
+                      <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={decaySettings.prime}
+                          onChange={(event) =>
+                            setDecaySettings((current) => ({
+                              ...current,
+                              prime: event.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 accent-foreground"
+                        />
+                        <span>Prime charges (lift / repair)</span>
+                      </label>
+                      {decaySettings.prime && (
+                        <label className="block">
+                          <span className="block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                            Charges each
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="9"
+                            value={decaySettings.charges}
+                            onChange={(event) =>
+                              setDecaySettings((current) => ({
+                                ...current,
+                                charges: clampDecaySetting(event.target.value),
+                              }))
+                            }
+                            className="mt-1 w-14 border-b-2 border-foreground bg-transparent py-1 font-display text-base font-bold text-foreground focus:outline-none"
+                          />
+                        </label>
+                      )}
                     </div>
+                  )}
 
-                    {/* Clean White Table Privacy Opt-Outs */}
-                    <fieldset className="border-t border-gray-200 pt-4">
-                      <legend className="sr-only">Table Privacy Options</legend>
-                      <p className="mb-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
-                        Privacy (Opt-Out)
-                      </p>
-
-                      <div className="space-y-2.5">
-                        <label
-                          htmlFor="opt-out-public-join"
-                          className="flex cursor-pointer items-start gap-2.5"
+                  {/* Clean typographic underline selector for Color */}
+                  <div>
+                    <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
+                      Your Side
+                    </span>
+                    <div className="mt-2 flex gap-6">
+                      {COLOR_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setHostColor(opt.value)}
+                          aria-pressed={hostColor === opt.value}
+                          className={clsx(
+                            'inline-flex items-center gap-2 border-b-2 pb-1 font-display text-sm font-bold uppercase tracking-tight transition-colors',
+                            hostColor === opt.value
+                              ? 'border-foreground text-foreground'
+                              : 'border-transparent text-gray-400 hover:text-foreground',
+                          )}
                         >
-                          <input
-                            id="opt-out-public-join"
-                            type="checkbox"
-                            checked={noPublicJoin}
-                            onChange={(event) => setNoPublicJoin(event.target.checked)}
-                            className="mt-0.5 h-4 w-4 shrink-0 border-2 border-foreground accent-foreground"
+                          <span
+                            className={clsx(
+                              'h-2.5 w-2.5 rounded-full border border-foreground',
+                              opt.value === 'white' ? 'bg-white' : 'bg-foreground',
+                            )}
                           />
-                          <span className="text-xs leading-4 text-foreground">
-                            <span className="inline-flex items-center gap-1 font-semibold">
-                              <Lock size={11} className="text-gray-500" />
-                              Invite-only seat
-                            </span>
-                            <span className="mt-0.5 block text-[11px] text-gray-500">
-                              Opt out of public joining (link required to play).
-                            </span>
-                          </span>
-                        </label>
-
-                        <label
-                          htmlFor="opt-out-spectators"
-                          className="flex cursor-pointer items-start gap-2.5"
-                        >
-                          <input
-                            id="opt-out-spectators"
-                            type="checkbox"
-                            checked={hideFromSalon}
-                            onChange={(event) => setHideFromSalon(event.target.checked)}
-                            className="mt-0.5 h-4 w-4 shrink-0 border-2 border-foreground accent-foreground"
-                          />
-                          <span className="text-xs leading-4 text-foreground">
-                            <span className="inline-flex items-center gap-1 font-semibold">
-                              <EyeOff size={11} className="text-gray-500" />
-                              Hide from spectators
-                            </span>
-                            <span className="mt-0.5 block text-[11px] text-gray-500">
-                              Keep this table off the public floorplan.
-                            </span>
-                          </span>
-                        </label>
-                      </div>
-                    </fieldset>
-
-                    <button
-                      type="button"
-                      onClick={createGame}
-                      disabled={creating || !user}
-                      className="tao-btn-primary w-full font-display text-sm uppercase tracking-wider disabled:opacity-50"
-                    >
-                      {creating ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
-                      <span>{creating ? 'Preparing Table…' : 'Open Table'}</span>
-                    </button>
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  {/* Un-boxed Privacy Opt-Outs */}
+                  <fieldset className="space-y-2.5 pt-1">
+                    <legend className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">
+                      Privacy
+                    </legend>
+
+                    <label
+                      htmlFor="opt-out-public-join"
+                      className="flex cursor-pointer items-start gap-2.5 text-xs text-gray-700"
+                    >
+                      <input
+                        id="opt-out-public-join"
+                        type="checkbox"
+                        checked={noPublicJoin}
+                        onChange={(event) => setNoPublicJoin(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
+                      />
+                      <span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                          <Lock size={11} className="text-gray-400" />
+                          Invite-only seat
+                        </span>
+                        <span className="block text-[11px] text-gray-500">
+                          Link required to take the opposite chair.
+                        </span>
+                      </span>
+                    </label>
+
+                    <label
+                      htmlFor="opt-out-spectators"
+                      className="flex cursor-pointer items-start gap-2.5 text-xs text-gray-700"
+                    >
+                      <input
+                        id="opt-out-spectators"
+                        type="checkbox"
+                        checked={hideFromSalon}
+                        onChange={(event) => setHideFromSalon(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
+                      />
+                      <span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                          <EyeOff size={11} className="text-gray-400" />
+                          Hide from spectators
+                        </span>
+                        <span className="block text-[11px] text-gray-500">
+                          Unlisted board (off the public floor).
+                        </span>
+                      </span>
+                    </label>
+                  </fieldset>
+
+                  <button
+                    type="button"
+                    onClick={createGame}
+                    disabled={creating || !user}
+                    className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 bg-foreground px-5 font-display text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-brand-600 disabled:opacity-50"
+                  >
+                    {creating ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : (
+                      <ArrowRight size={15} />
+                    )}
+                    <span>{creating ? 'Opening Table…' : 'Open Table'}</span>
+                  </button>
                 </div>
               </div>
             </div>

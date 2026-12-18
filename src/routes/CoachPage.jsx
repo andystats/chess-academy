@@ -1342,7 +1342,7 @@ export default function CoachPage() {
                     {brief.whatToThinkAbout.map((thought) => (
                       <li
                         key={thought.id}
-                        className="flex min-w-0 items-start gap-2.5 border border-gray-200 bg-[#fbfaf4] p-2.5"
+                        className="flex min-w-0 items-start gap-2.5 border border-gray-200 bg-white p-2.5"
                       >
                         <ThoughtIcon kind={thought.kind} />
                         <div className="min-w-0 flex-1">
