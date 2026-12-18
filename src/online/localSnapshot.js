@@ -16,6 +16,7 @@ import { randomId } from '../lib/ids.js';
 
 const NS = 'chess-academy:online';
 const SELF_ID_KEY = `${NS}:self-id`;
+const NAME_KEY = 'chess-academy:displayName';
 
 function read(key) {
   try {
@@ -93,4 +94,14 @@ export function loadSnapshot(gameId) {
   } catch {
     return null;
   }
+}
+
+/** Saved lobby display name, '' when unset or when storage is unavailable. */
+export function loadDisplayName() {
+  return read(NAME_KEY) || '';
+}
+
+/** Persist the player's chosen lobby display name across visits. */
+export function saveDisplayName(name) {
+  if (name) write(NAME_KEY, name);
 }

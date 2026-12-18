@@ -1,19 +1,3 @@
-import { isRealtimeConfigured } from '../lib/supabase.js';
-
-/**
- * Determine which multiplayer backend to use:
- * - Explicit `VITE_ONLINE_BACKEND=vercel` or `supabase` always wins.
- * - Otherwise, if Supabase env vars (`VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`) are present,
- *   keep the legacy Supabase transport active so existing deployments/tests behave identically.
- * - When Supabase env vars are absent (the zero-config default on Vercel), use `/api/online`.
- */
-export function getOnlineBackendMode() {
-  const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
-  if (env.VITE_ONLINE_BACKEND === 'vercel') return 'vercel';
-  if (env.VITE_ONLINE_BACKEND === 'supabase') return 'supabase';
-  return isRealtimeConfigured ? 'supabase' : 'vercel';
-}
-
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
     ...options,

@@ -5,16 +5,18 @@ import BackLink from '../components/ui/BackLink.jsx';
 import ChessSalonRoom from '../components/ChessSalonRoom.jsx';
 import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
 import SegmentedControl from '../components/ui/SegmentedControl.jsx';
-import { isRealtimeConfigured, supabase } from '../lib/supabase.js';
 import { useProfile } from '../profile/ProfileContext.jsx';
-import { ensureSessionAndProfile, loadDisplayName, saveDisplayName } from '../online/lobbyApi.js';
-import { newGameId, saveHostConfig, selfId } from '../online/localSnapshot.js';
-import { VARIANTS, createVariantGame } from '../online/rules.js';
+import {
+  loadDisplayName,
+  saveDisplayName,
+  saveHostConfig,
+  selfId,
+} from '../online/localSnapshot.js';
+import { VARIANTS } from '../online/rules.js';
 import {
   cancelVercelMatch,
   createVercelMatch,
   fetchVercelLobby,
-  getOnlineBackendMode,
   joinVercelMatch,
 } from '../online/vercelOnlineApi.js';
 
@@ -29,12 +31,7 @@ const COLOR_OPTIONS = [
   { value: 'black', label: 'Black' },
 ];
 
-const WAITING_SHELF_LIFE_MS = 60 * 60 * 1000; // salon tables show for 1 hour of activity
 const VERCEL_LOBBY_POLL_MS = 5000;
-
-function isMissingVariantEnum(error) {
-  return error?.code === '22P02' && error?.message?.includes('chess_variant');
-}
 
 function clampDecaySetting(value) {
   const number = Number(value);
@@ -45,8 +42,6 @@ function clampDecaySetting(value) {
 export default function OnlineLobbyPage() {
   const navigate = useNavigate();
   const { activeProfile } = useProfile();
-  const backendMode = getOnlineBackendMode();
-  const isVercelBackend = backendMode === 'vercel';
 
   const [variant, setVariant] = useState('standard');
   const [decaySettings, setDecaySettings] = useState(VARIANTS['duck-decay'].defaults);
@@ -55,10 +50,8 @@ export default function OnlineLobbyPage() {
   const [noPublicJoin, setNoPublicJoin] = useState(false);
   const [hideFromSalon, setHideFromSalon] = useState(false);
   const [games, setGames] = useState([]);
-  const [loading, setLoading] = useState(isVercelBackend ? true : isRealtimeConfigured);
-  const [backendConfigured, setBackendConfigured] = useState(
-    isVercelBackend ? true : isRealtimeConfigured,
-  );
+  const [loading, setLoading] = useState(true);
+  const [backendConfigured, setBackendConfigured] = useState(true);
   const [creating, setCreating] = useState(false);
   const [user, setUser] = useState(null);
   const [error, setError] = useState(null);
@@ -75,10 +68,7 @@ export default function OnlineLobbyPage() {
     return res.configured;
   }, []);
 
-  // --- Vercel + Upstash Redis Lobby Lifecycle ---
   useEffect(() => {
-    if (!isVercelBackend) return undefined;
-
     let cancelled = false;
     let timerId = null;
     const playerId = selfId();
@@ -102,73 +92,7 @@ export default function OnlineLobbyPage() {
       cancelled = true;
       if (timerId) clearTimeout(timerId);
     };
-  }, [isVercelBackend, activeProfile, loadVercelGames]);
-
-  // --- Legacy Supabase Lobby Lifecycle (preserved during parallel staging) ---
-  const fetchSupabaseGames = useCallback(async () => {
-    const { data, error: listError } = await supabase
-      .from('games')
-      .select('*, host:host_id(username, avatar_url)')
-      .in('status', ['waiting', 'active'])
-      .gte('created_at', new Date(Date.now() - WAITING_SHELF_LIFE_MS).toISOString())
-      .order('created_at', { ascending: false });
-
-    if (listError) {
-      console.error('Lobby list error:', listError);
-      setError({
-        context: 'Could not load salon tables',
-        message: listError.message,
-        hint: listError.hint,
-      });
-    } else {
-      setGames(data || []);
-    }
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    if (isVercelBackend || !isRealtimeConfigured) return undefined;
-
-    async function initLobby() {
-      const { user: sessionUser, error: sessionError } = await ensureSessionAndProfile({
-        username: loadDisplayName() || activeProfile?.name,
-        avatar: activeProfile?.avatar,
-      });
-      setUser(sessionUser);
-      setDisplayName((current) => current || activeProfile?.name || '');
-      if (sessionError) {
-        console.error('Lobby sign-in error:', sessionError);
-        setError({ context: 'Lobby sign-in failed', ...sessionError });
-        if (!sessionUser) {
-          setLoading(false);
-          return;
-        }
-      }
-
-      fetchSupabaseGames();
-    }
-
-    initLobby();
-
-    const subscription = supabase
-      .channel('lobby-games')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, fetchSupabaseGames)
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(subscription);
-    };
-  }, [isVercelBackend, activeProfile, fetchSupabaseGames]);
-
-  const syncDisplayName = async () => {
-    saveDisplayName(displayName.trim());
-    if (isVercelBackend) return null;
-    const { error: nameError } = await ensureSessionAndProfile({
-      username: displayName,
-      avatar: activeProfile?.avatar,
-    });
-    return nameError;
-  };
+  }, [activeProfile, loadVercelGames]);
 
   const inviteParamsFor = (selectedVariant, selectedColor, options, inviteKey = '') => {
     const params = new URLSearchParams({ v: selectedVariant, host: selectedColor[0] });
@@ -192,160 +116,77 @@ export default function OnlineLobbyPage() {
     setError(null);
 
     const variantOptions = variant === 'duck-decay' ? decaySettings : {};
+    saveDisplayName(displayName.trim());
 
-    if (isVercelBackend) {
-      saveDisplayName(displayName.trim());
-      try {
-        const created = await createVercelMatch({
-          playerId: user.id,
-          username: displayName.trim() || activeProfile?.name || 'Player',
-          variant,
-          hostColor,
-          variantOptions,
-          noPublicJoin,
-          allowSpectators: !hideFromSalon,
-        });
-        saveHostConfig(created.id, {
-          variant,
-          hostColor,
-          variantOptions,
-          noPublicJoin: Boolean(created.noPublicJoin),
-          allowSpectators: created.allowSpectators !== false,
-          inviteKey: created.inviteKey || '',
-        });
-        navigate(
-          `/play/${created.id}?${inviteParamsFor(variant, hostColor, variantOptions, created.inviteKey)}`,
-        );
-      } catch (err) {
-        setError({
-          context: 'Create match failed',
-          message: err?.message || 'Could not create match.',
-        });
-        setCreating(false);
-      }
-      return;
-    }
-
-    const nameError = await syncDisplayName();
-    if (nameError) {
-      setError({ context: 'Create match failed', ...nameError });
-      setCreating(false);
-      return;
-    }
-
-    const initialState = createVariantGame(variant, undefined, variantOptions).serialize();
-    const openInviteOnlyGame = () => {
-      const id = newGameId();
-      saveHostConfig(id, { variant, hostColor, variantOptions, noPublicJoin: true });
-      navigate(`/play/${id}?${inviteParamsFor(variant, hostColor, variantOptions)}`);
-    };
-
-    if (noPublicJoin || hideFromSalon) {
-      openInviteOnlyGame();
-      return;
-    }
-
-    const { data, error: createError } = await supabase
-      .from('games')
-      .insert({
+    try {
+      const created = await createVercelMatch({
+        playerId: user.id,
+        username: displayName.trim() || activeProfile?.name || 'Player',
         variant,
-        host_id: user.id,
-        host_color: hostColor,
-        status: 'waiting',
-        state: initialState,
-        epoch: Date.now(),
-      })
-      .select()
-      .single();
-
-    if (createError) {
-      if (variant === 'duck-decay' && isMissingVariantEnum(createError)) {
-        openInviteOnlyGame();
-        return;
-      }
-      console.error('Create match error:', createError);
+        hostColor,
+        variantOptions,
+        noPublicJoin,
+        allowSpectators: !hideFromSalon,
+      });
+      saveHostConfig(created.id, {
+        variant,
+        hostColor,
+        variantOptions,
+        noPublicJoin: Boolean(created.noPublicJoin),
+        allowSpectators: created.allowSpectators !== false,
+        inviteKey: created.inviteKey || '',
+      });
+      navigate(
+        `/play/${created.id}?${inviteParamsFor(variant, hostColor, variantOptions, created.inviteKey)}`,
+      );
+    } catch (err) {
       setError({
         context: 'Create match failed',
-        message: createError.message,
-        hint: createError.hint,
+        message: err?.message || 'Could not create match.',
       });
       setCreating(false);
-    } else {
-      saveHostConfig(data.id, { variant, hostColor, variantOptions });
-      navigate(`/play/${data.id}?${inviteParamsFor(variant, hostColor, variantOptions)}`);
     }
   };
 
   const joinGame = async (game) => {
     if (!user) return;
     setError(null);
+    saveDisplayName(displayName.trim());
 
-    if (isVercelBackend) {
-      saveDisplayName(displayName.trim());
-      try {
-        const joined = await joinVercelMatch({
-          gameId: game.id,
-          playerId: user.id,
-          username: displayName.trim() || activeProfile?.name || 'Player',
+    try {
+      const joined = await joinVercelMatch({
+        gameId: game.id,
+        playerId: user.id,
+        username: displayName.trim() || activeProfile?.name || 'Player',
+      });
+      if (!joined.found) {
+        setError({ context: 'Join match failed', message: 'That table is no longer open.' });
+        loadVercelGames();
+        return;
+      }
+      if (joined.inviteRequired) {
+        setError({
+          context: 'Invite-only seat',
+          message:
+            'That player locked their opponent seat to an invite link — click Watch to spectate instead.',
         });
-        if (!joined.found) {
-          setError({ context: 'Join match failed', message: 'That table is no longer open.' });
-          loadVercelGames();
-          return;
-        }
-        if (joined.inviteRequired) {
-          setError({
-            context: 'Invite-only seat',
-            message: 'That player locked their opponent seat to an invite link — click Watch to spectate instead.',
-          });
-          loadVercelGames();
-          return;
-        }
-        if (joined.seatTaken) {
-          setError({
-            context: 'Join match failed',
-            message: 'That seat was just taken. You can click Watch Live to spectate!',
-          });
-          loadVercelGames();
-          return;
-        }
-        navigate(`/play/${game.id}?v=${game.variant}&host=${game.host_color[0]}`);
-      } catch (err) {
+        loadVercelGames();
+        return;
+      }
+      if (joined.seatTaken) {
         setError({
           context: 'Join match failed',
-          message: err?.message || 'Could not join match.',
+          message: 'That seat was just taken. You can click Watch Live to spectate!',
         });
+        loadVercelGames();
+        return;
       }
-      return;
-    }
-
-    const nameError = await syncDisplayName();
-    if (nameError) {
-      setError({ context: 'Join match failed', ...nameError });
-      return;
-    }
-
-    const { data, error: joinError } = await supabase
-      .from('games')
-      .update({
-        joiner_id: user.id,
-        status: 'active',
-      })
-      .eq('id', game.id)
-      .eq('status', 'waiting')
-      .select();
-
-    if (joinError) {
-      console.error('Join match error:', joinError);
-      setError({ context: 'Join match failed', message: joinError.message, hint: joinError.hint });
-    } else if (!data?.length) {
+      navigate(`/play/${game.id}?v=${game.variant}&host=${game.host_color[0]}`);
+    } catch (err) {
       setError({
         context: 'Join match failed',
-        message: 'That seat was just taken. Pick another table.',
+        message: err?.message || 'Could not join match.',
       });
-      fetchSupabaseGames();
-    } else {
-      navigate(`/play/${game.id}?v=${game.variant}&host=${game.host_color[0]}`);
     }
   };
 
@@ -353,32 +194,11 @@ export default function OnlineLobbyPage() {
     if (!user) return;
     setError(null);
 
-    if (isVercelBackend) {
-      try {
-        await cancelVercelMatch({ gameId: game.id, playerId: user.id });
-        loadVercelGames();
-      } catch (err) {
-        setError({ context: 'Cancel failed', message: err?.message || 'Could not cancel match.' });
-      }
-      return;
-    }
-
-    const { error: cancelError } = await supabase
-      .from('games')
-      .update({ status: 'completed' })
-      .eq('id', game.id)
-      .eq('host_id', user.id)
-      .eq('status', 'waiting');
-
-    if (cancelError) {
-      console.error('Cancel match error:', cancelError);
-      setError({
-        context: 'Cancel failed',
-        message: cancelError.message,
-        hint: cancelError.hint,
-      });
-    } else {
-      fetchSupabaseGames();
+    try {
+      await cancelVercelMatch({ gameId: game.id, playerId: user.id });
+      loadVercelGames();
+    } catch (err) {
+      setError({ context: 'Cancel failed', message: err?.message || 'Could not cancel match.' });
     }
   };
 
@@ -400,7 +220,10 @@ export default function OnlineLobbyPage() {
             Online multiplayer & live spectating
           </p>
           <h1 className="mt-2 font-display text-4xl font-extrabold uppercase tracking-tight text-foreground sm:text-5xl">
-            Chess <span className="font-book italic font-semibold normal-case tracking-normal text-brand-500">Salon</span>
+            Chess{' '}
+            <span className="font-book italic font-semibold normal-case tracking-normal text-brand-500">
+              Salon
+            </span>
           </h1>
           <div className="gradient-divider mt-4 w-20" />
           <p className="mt-4 text-base leading-7 text-gray-600">
@@ -418,7 +241,7 @@ export default function OnlineLobbyPage() {
           </div>
         ) : !backendConfigured ? (
           <div className="mt-10">
-            <RealtimeNotConfigured mode={isVercelBackend ? 'vercel' : 'supabase'} />
+            <RealtimeNotConfigured />
           </div>
         ) : (
           <>

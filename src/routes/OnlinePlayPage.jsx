@@ -5,17 +5,10 @@ import BackLink from '../components/ui/BackLink.jsx';
 import EngineGameView from '../components/EngineGameView.jsx';
 import OnlineGamePanel from '../components/OnlineGamePanel.jsx';
 import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
-import { useOnlineGame } from '../online/useOnlineGame.js';
 import { useVercelOnlineGame } from '../online/useVercelOnlineGame.js';
-import { loadHostConfig, selfId } from '../online/localSnapshot.js';
-import { ensureSessionAndProfile, loadDisplayName } from '../online/lobbyApi.js';
+import { loadDisplayName, loadHostConfig, selfId } from '../online/localSnapshot.js';
 import { VARIANTS, variantOptionsFromSerialized } from '../online/rules.js';
-import { isRealtimeConfigured, supabase } from '../lib/supabase.js';
-import {
-  fetchVercelGameState,
-  getOnlineBackendMode,
-  joinVercelMatch,
-} from '../online/vercelOnlineApi.js';
+import { fetchVercelGameState, joinVercelMatch } from '../online/vercelOnlineApi.js';
 
 function readDuckDecayOptions(searchParams) {
   const defaults = VARIANTS['duck-decay'].defaults;
@@ -44,20 +37,15 @@ function resolveVariantOptions(g, searchParams) {
 export default function OnlinePlayPage() {
   const { gameId } = useParams();
   const [searchParams] = useSearchParams();
-  const backendMode = getOnlineBackendMode();
-  const isVercelBackend = backendMode === 'vercel';
   const watchMode = searchParams.get('watch') === '1';
 
   const [dbConfig, setDbConfig] = useState(null);
   const [accessError, setAccessError] = useState(null);
   const [notFoundInWatch, setNotFoundInWatch] = useState(false);
   const [vercelUnconfigured, setVercelUnconfigured] = useState(false);
-  const [loading, setLoading] = useState(isVercelBackend ? true : isRealtimeConfigured);
+  const [loading, setLoading] = useState(true);
 
-  // --- Vercel + Upstash Redis Match Join / Watch / Load ---
   useEffect(() => {
-    if (!isVercelBackend) return undefined;
-
     let cancelled = false;
     async function initVercelPlay() {
       const pid = selfId();
@@ -158,57 +146,7 @@ export default function OnlinePlayPage() {
     return () => {
       cancelled = true;
     };
-  }, [isVercelBackend, gameId, searchParams, watchMode]);
-
-  // --- Legacy Supabase Match Join / Load ---
-  useEffect(() => {
-    if (isVercelBackend || !isRealtimeConfigured) return;
-
-    async function initPlay() {
-      const { user, error: sessionError } = await ensureSessionAndProfile();
-      if (sessionError) console.error('Play session error:', sessionError);
-
-      const { data, error } = await supabase
-        .from('games')
-        .select('*')
-        .eq('id', gameId)
-        .single();
-
-      if (!error && data) {
-        const isHost = !watchMode && data.host_id === user?.id;
-        let variantOptions = {};
-        try {
-          variantOptions = variantOptionsFromSerialized(data.variant, data.state);
-        } catch {
-          variantOptions = data.variant === 'duck-decay' ? readDuckDecayOptions(searchParams) : {};
-        }
-        setDbConfig({
-          variant: data.variant,
-          hostColor: data.host_color,
-          isHost,
-          isSpectator: watchMode,
-          variantOptions,
-        });
-
-        if (!watchMode && !isHost && data.status === 'waiting' && !data.joiner_id && user) {
-          const { error: joinError } = await supabase
-            .from('games')
-            .update({
-              joiner_id: user.id,
-              status: 'active',
-            })
-            .eq('id', gameId)
-            .eq('status', 'waiting');
-          if (joinError) console.error('Auto-join error:', joinError);
-        }
-      } else if (error) {
-        console.error('Game lookup error:', error);
-      }
-      setLoading(false);
-    }
-
-    initPlay();
-  }, [isVercelBackend, gameId, searchParams, watchMode]);
+  }, [gameId, searchParams, watchMode]);
 
   const config = useMemo(() => {
     if (dbConfig) return dbConfig;
@@ -249,12 +187,12 @@ export default function OnlinePlayPage() {
     );
   }
 
-  if (vercelUnconfigured && isVercelBackend) {
+  if (vercelUnconfigured) {
     return (
       <div>
-        <BackLink to="/arena/online" label="Online Lobby" />
+        <BackLink to="/arena/online" label="Chess Salon" />
         <div className="mx-auto max-w-2xl px-4 py-12">
-          <RealtimeNotConfigured mode="vercel" />
+          <RealtimeNotConfigured />
         </div>
       </div>
     );
@@ -263,8 +201,8 @@ export default function OnlinePlayPage() {
   if (accessError) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-800">
-          <Lock size={22} />
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center border-2 border-foreground bg-white text-foreground">
+          <Lock size={20} />
         </div>
         <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-foreground">
           Private Table
@@ -304,28 +242,14 @@ export default function OnlinePlayPage() {
         : 'white';
   const fullConfig = { ...config, selfColor, selfId: selfId() };
 
-  return isVercelBackend ? (
-    <VercelOnlineGameWrapper gameId={gameId} config={fullConfig} />
-  ) : (
-    <SupabaseOnlineGameWrapper gameId={gameId} config={fullConfig} />
-  );
+  return <VercelOnlineGameWrapper gameId={gameId} config={fullConfig} />;
 }
 
 function VercelOnlineGameWrapper({ gameId, config }) {
   const game = useVercelOnlineGame({ gameId, ...config });
   return (
     <div>
-      <BackLink to="/arena/online" label="Online Lobby" />
-      <EngineGameView game={game} panel={<OnlineGamePanel game={game} />} />
-    </div>
-  );
-}
-
-function SupabaseOnlineGameWrapper({ gameId, config }) {
-  const game = useOnlineGame({ gameId, ...config });
-  return (
-    <div>
-      <BackLink to="/arena/online" label="Online Lobby" />
+      <BackLink to="/arena/online" label="Chess Salon" />
       <EngineGameView game={game} panel={<OnlineGamePanel game={game} />} />
     </div>
   );

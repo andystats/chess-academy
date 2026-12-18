@@ -1,7 +1,6 @@
 import { retrieveCoachKnowledge } from './retrieveKnowledge.js';
 import { EXTENDED_STRATEGY_CARDS } from './strategyLibrary.js';
 import { analyzeHypotheticalMoves } from './positionAnalyzer.js';
-import { supabase, isRealtimeConfigured } from '../lib/supabase.js';
 
 const STORAGE_KEY = 'chess-academy:llm-settings:v1';
 
@@ -26,12 +25,6 @@ export const LLM_PROVIDERS = Object.freeze([
     defaultEndpoint: 'http://localhost:11434',
   },
   {
-    id: 'supabase-edge',
-    label: 'Legacy Cloud Coach (Supabase Edge Function Proxy)',
-    requiresKey: false,
-    defaultModel: 'claude-sonnet-4-5',
-  },
-  {
     id: 'anthropic',
     label: 'Anthropic Claude API (Direct / BYOK)',
     requiresKey: true,
@@ -54,26 +47,17 @@ export const LLM_PROVIDERS = Object.freeze([
   },
 ]);
 
-function isVercelHostedBrowser() {
+function isDeployedBrowser() {
   if (typeof window === 'undefined' || !window.location?.hostname) return false;
   const host = window.location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.github.io')) return false;
-  return host.endsWith('.vercel.app') || !isRealtimeConfigured;
+  return host !== 'localhost' && host !== '127.0.0.1';
 }
 
 function envDefaultSettings() {
   const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
-  if (env.VITE_COACH_VERCEL_API === 'true' || isVercelHostedBrowser()) {
+  if (env.VITE_COACH_VERCEL_API === 'true' || isDeployedBrowser()) {
     return {
       provider: 'vercel-api',
-      apiKey: '',
-      model: 'claude-sonnet-4-5',
-      endpoint: '',
-    };
-  }
-  if (env.VITE_COACH_EDGE_FUNCTION === 'true' && isRealtimeConfigured) {
-    return {
-      provider: 'supabase-edge',
       apiKey: '',
       model: 'claude-sonnet-4-5',
       endpoint: '',
@@ -118,6 +102,9 @@ export function loadLlmSettings() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
+    if (!parsed?.provider || !LLM_PROVIDERS.some((p) => p.id === parsed.provider)) {
+      return defaults;
+    }
     return {
       ...defaults,
       ...parsed,
@@ -440,36 +427,6 @@ export async function askCoachCompanion({
     return {
       provider: 'vercel-api',
       text: data?.text || 'No response returned from Vercel Cloud Coach.',
-      principles: brief?.strategyCard?.principles?.slice(0, 2) ?? [],
-      citation: brief?.strategyCard?.citation?.label ?? null,
-      followUps: [
-        'What is the opponent threatening right now?',
-        'Why is the top engine move better than my alternative?',
-        'What is the long-term plan in this pawn structure?',
-      ],
-    };
-  }
-
-  if (settings.provider === 'supabase-edge') {
-    if (!supabase) {
-      throw new Error(
-        'Supabase is not configured (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY missing). Deploy supabase/functions/coach-chat or choose Local Ollama / BYOK.',
-      );
-    }
-    const { data, error } = await supabase.functions.invoke('coach-chat', {
-      body: {
-        structuredBrief,
-        question,
-        coachingMode,
-        model: settings.model || 'claude-sonnet-4-5',
-      },
-    });
-    if (error || data?.error) {
-      throw new Error(error?.message || data?.error || 'Supabase Edge Function coach-chat failed.');
-    }
-    return {
-      provider: 'supabase-edge',
-      text: data?.text || 'No response returned from Cloud Coach.',
       principles: brief?.strategyCard?.principles?.slice(0, 2) ?? [],
       citation: brief?.strategyCard?.citation?.label ?? null,
       followUps: [

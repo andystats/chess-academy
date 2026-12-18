@@ -16,8 +16,8 @@ const STEPS = [
   {
     icon: Rocket,
     title: 'Host it',
-    text: 'Push to GitHub and connect the repo to Vercel. Static play works immediately; online rooms use Supabase Realtime env vars.',
-    command: 'VITE_SUPABASE_URL=...\nVITE_SUPABASE_ANON_KEY=...',
+    text: 'Import the repo on Vercel. Add ANTHROPIC_API_KEY for the Cloud Coach and attach free Upstash Redis for the online Chess Salon.',
+    command: 'ANTHROPIC_API_KEY=sk-ant-...\nUPSTASH_REDIS_REST_URL=...',
   },
 ];
 
@@ -56,13 +56,13 @@ export default function ArenaRoadmapFlipCard() {
         ))}
       </div>
 
-      <div className="mt-5 border-3 border-foreground bg-brand-50/40 p-5">
+      <div className="mt-5 border-3 border-foreground bg-white p-5">
         <div className="flex items-start gap-3">
           <Settings2 className="mt-1 shrink-0 text-brand-600" size={20} />
           <p className="text-sm leading-6 text-gray-700">
-            The stack is intentionally ordinary: Vite, React, Tailwind, chess.js, Stockfish, Supabase
-            Realtime for invite-link games, and Vercel for hosting. That keeps the Arena easy to read,
-            easy to remix, and cheap to run.
+            The stack is intentionally ordinary: Vite, React, Tailwind, chess.js, Stockfish WASM,
+            Upstash Redis for online Chess Salon games, and Vercel Functions for hosting and Claude
+            coaching. That keeps the Arena easy to read, easy to remix, and cheap to run.
           </p>
         </div>
       </div>

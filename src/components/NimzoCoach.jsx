@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, Cpu, KeyRound, Loader2, MessageCircle, Send, Settings2, Sparkles } from 'lucide-react';
-import { isRealtimeConfigured } from '../lib/supabase.js';
 import {
   LLM_PROVIDERS,
   analyzeHypotheticalMoves,
@@ -173,7 +172,6 @@ export default function NimzoCoach({
     return LLM_PROVIDERS.filter((p) => {
       // Never ask public visitors on the deployed site to upload/paste personal API keys
       if (!localDev && p.requiresKey) return false;
-      if (p.id === 'supabase-edge' && !isRealtimeConfigured) return false;
       return true;
     });
   }, []);
