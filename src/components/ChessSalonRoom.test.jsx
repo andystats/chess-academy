@@ -32,6 +32,18 @@ describe('ChessSalonRoom', () => {
     );
     expect(keyRegion.querySelector('[data-salon-chair="open"]')).toBeTruthy();
 
+    // Every table renders an 8x8 overhead chessboard with pieces centered inside squares (never on 7px intersections)
+    const boards = document.querySelectorAll('[data-salon-chessboard="8x8"]');
+    expect(boards.length).toBeGreaterThanOrEqual(3);
+    const pieceCircles = [...boards[0].querySelectorAll('circle')].filter(
+      (c) => Number(c.getAttribute('r')) >= 1.5,
+    );
+    expect(pieceCircles.length).toBe(32);
+    for (const circle of pieceCircles) {
+      expect(Number(circle.getAttribute('cx')) % 7).toBe(3.5);
+      expect(Number(circle.getAttribute('cy')) % 7).toBe(3.5);
+    }
+
     // Solo visitor guidance banner
     expect(
       screen.getByText(/Arrived solo\? Two tables are already waiting for you\./i),

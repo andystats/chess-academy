@@ -1,7 +1,12 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { ArrowRight, Eye, Lock, Plus } from 'lucide-react';
-import { VARIANTS } from '../online/rules.js';
+import { VARIANTS, createVariantGame } from '../online/rules.js';
+
+const START_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+// Classical openings for Coach (Italian Game) and AI Robot (Sicilian Defense)
+const COACH_PLACEMENT = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R';
+const ROBOT_PLACEMENT = 'r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R';
 
 const ROLE_STYLES = {
   coach: {
@@ -49,6 +54,78 @@ function buildGameParams(game, { watch = false } = {}) {
 }
 
 /**
+ * Extract `{ placement, duckSquare }` for a salon table's overhead 8x8 board.
+ */
+function extractTableBoardPosition(game) {
+  if (!game?.state) {
+    return {
+      placement: START_PLACEMENT,
+      duckSquare: game?.variant === 'duck' || game?.variant === 'duck-decay' ? 'd5' : null,
+    };
+  }
+  try {
+    const instance = createVariantGame(game.variant || 'standard', game.state);
+    const placement = (instance.boardFen() || START_PLACEMENT).split(' ')[0];
+    return {
+      placement,
+      duckSquare: instance.duckSquare?.() || null,
+    };
+  } catch {
+    return { placement: START_PLACEMENT, duckSquare: null };
+  }
+}
+
+/**
+ * Parse a FEN piece-placement field into piece records mapped onto the horizontal
+ * overhead salon board (`col = 0..7` left-to-right, `row = 0..7` top-to-bottom).
+ * When `whiteOnLeft` is true, White's rank 1 sits on `col = 0` (near the left chair)
+ * and Black's rank 8 sits on `col = 7` (near the right chair), with `h1` and `a8`
+ * landing on light squares (`(row + col) % 2 === 1`).
+ */
+function parseOverheadPieces(placement, { whiteOnLeft = true, duckSquare = null } = {}) {
+  const ranks = (placement || START_PLACEMENT).split('/');
+  if (ranks.length !== 8) return { pieces: [], duck: null };
+
+  const toGrid = (fenRow, fenFile) =>
+    whiteOnLeft
+      ? { col: 7 - fenRow, row: fenFile }
+      : { col: fenRow, row: 7 - fenFile };
+
+  const pieces = [];
+  for (let fenRow = 0; fenRow < 8; fenRow += 1) {
+    let fenFile = 0;
+    for (const ch of ranks[fenRow]) {
+      if (ch >= '1' && ch <= '8') {
+        fenFile += Number(ch);
+      } else if (fenFile < 8) {
+        const isWhite = ch === ch.toUpperCase();
+        const lower = ch.toLowerCase();
+        const kind = lower === 'p' ? 'pawn' : lower === 'k' ? 'king' : 'officer';
+        const { col, row } = toGrid(fenRow, fenFile);
+        pieces.push({
+          key: `${fenRow}-${fenFile}-${ch}`,
+          color: isWhite ? 'white' : 'black',
+          kind,
+          col,
+          row,
+        });
+        fenFile += 1;
+      }
+    }
+  }
+
+  let duck = null;
+  if (typeof duckSquare === 'string' && /^[a-h][1-8]$/.test(duckSquare)) {
+    const fenFile = duckSquare.charCodeAt(0) - 97;
+    const rankNum = Number(duckSquare[1]);
+    const fenRow = 8 - rankNum;
+    duck = toGrid(fenRow, fenFile);
+  }
+
+  return { pieces, duck };
+}
+
+/**
  * Shared 44x44 hand-drawn ink-and-wash character glyph rendered identically in BOTH
  * the Room Key and every occupied table chair, with gentle Anthropic-style cel line-boil.
  */
@@ -81,18 +158,15 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
 
         {kind === 'coach' && (
           <g strokeWidth="1.55">
-            {/* Hand-sketched coat shoulders & collar */}
             <path
               d="M10.4 35.8C12.3 29.7 16.2 27.2 21.6 27.3C27.1 27.4 30.9 30.0 32.7 35.9C29.4 38.1 25.6 39.1 21.4 39.1C17.2 39.1 13.4 37.9 10.4 35.8Z"
               fill={palette.fill}
             />
             <path d="M18.9 27.5L21.6 31.3L24.3 27.5" fill="#ffffff" />
-            {/* Organic hand-drawn head */}
             <path
               d="M21.5 10.5C25.5 10.3 28.2 13.1 28.0 17.5C27.8 21.9 25.0 24.6 21.4 24.5C17.7 24.4 15.0 21.7 15.2 17.3C15.4 13.0 17.8 10.7 21.5 10.5Z"
               fill="#ffffff"
             />
-            {/* Spectacles, beret & warm smile on secondary boil phase */}
             <g className={clsx('salon-boil-detail', delayClass)} strokeWidth="1.45">
               <path
                 d="M14.3 13.3C15.9 8.9 26.8 8.5 29.0 12.8C24.4 11.7 18.6 11.9 14.3 13.3Z"
@@ -114,18 +188,15 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
 
         {kind === 'robot' && (
           <g strokeWidth="1.55">
-            {/* Automaton chassis */}
             <path
               d="M10.8 35.8C12.5 30.3 16.2 28.0 21.6 28.0C27.0 28.0 30.6 30.4 32.3 35.9C29.1 38.0 25.5 39.1 21.5 39.1C17.4 39.1 13.8 38.0 10.8 35.8Z"
               fill={palette.fill}
             />
-            {/* Slightly wobbly hand-inked vintage automaton head */}
             <path
               d="M14.3 12.9C17.6 12.3 25.7 12.4 28.8 13.0C29.5 16.2 29.4 21.2 28.6 24.1C25.2 24.7 17.9 24.6 14.5 24.0C13.7 20.9 13.8 15.9 14.3 12.9Z"
               fill="#ffffff"
             />
             <path d="M12.1 17.4H13.7M29.4 17.4H31.0" />
-            {/* Spring antenna, sparks & visor eyes on secondary boil phase */}
             <g className={clsx('salon-boil-detail', delayClass)} strokeWidth="1.45">
               <path d="M21.6 12.3C21.3 10.4 22.0 9.0 21.7 7.6" fill="none" />
               <circle cx="21.7" cy="6.1" r="1.6" fill={palette.fill} />
@@ -139,18 +210,15 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
 
         {kind === 'human' && (
           <g strokeWidth="1.55">
-            {/* Hand-drawn sweater shoulders */}
             <path
               d="M10.5 35.8C12.4 29.9 16.2 27.4 21.6 27.4C27.1 27.4 30.8 30.0 32.6 35.9C29.4 38.0 25.6 39.1 21.5 39.1C17.3 39.1 13.6 38.0 10.5 35.8Z"
               fill={palette.fill}
             />
             <path d="M18.3 27.7Q21.6 30.0 24.9 27.7" fill="none" />
-            {/* Organic hand-sketched head */}
             <path
               d="M21.5 10.7C25.5 10.5 28.0 13.3 27.8 17.6C27.6 21.9 24.9 24.6 21.4 24.5C17.7 24.4 15.2 21.7 15.4 17.4C15.6 13.2 17.9 10.9 21.5 10.7Z"
               fill="#ffffff"
             />
-            {/* Hand-sketched hair curl & expression on secondary boil phase */}
             <g className={clsx('salon-boil-detail', delayClass)} strokeWidth="1.5">
               <path
                 d="M15.3 15.5C15.9 11.2 20.1 9.3 24.5 10.5C26.5 11.0 27.9 12.5 28.1 14.5"
@@ -164,7 +232,7 @@ function SalonCharacterGlyph({ kind = 'human', delayClass = '' }) {
           </g>
         )}
 
-        {/* Hand-sketched outer ink loop with slight organic pen overshoot + double-line accent */}
+        {/* Hand-sketched outer ink loop with slight organic pen overshoot */}
         <path
           d="M21.6 3.7C31.8 3.2 39.6 10.7 39.3 21.6C39.0 31.8 31.3 39.5 21.2 39.2C11.1 38.9 3.5 31.4 3.8 21.2C4.1 11.2 11.5 4.2 22.7 3.7"
           fill="none"
@@ -193,7 +261,6 @@ function SalonChairGlyph({ variant = 'open', side = 'right', delayClass = '' }) 
 
   return (
     <g data-salon-chair={variant} className={clsx('salon-boil-ink', delayClass)}>
-      {/* Hand-sketched dashed café cushion */}
       <path
         d="M10.8 10.2C16.8 9.3 26.8 9.5 32.2 10.5C33.3 16.8 33.1 27.2 32.0 33.6C26.2 34.5 16.8 34.3 10.9 33.4C9.8 26.8 10.0 16.5 10.8 10.2Z"
         fill="#ffffff"
@@ -202,7 +269,6 @@ function SalonChairGlyph({ variant = 'open', side = 'right', delayClass = '' }) 
         strokeLinecap="round"
         strokeDasharray={variant === 'reserved' ? '2.2 2.6' : '4 2.8'}
       />
-      {/* Hand-inked curved wooden chair backrest */}
       <path
         d={backPath}
         fill="none"
@@ -240,9 +306,6 @@ function SalonChairGlyph({ variant = 'open', side = 'right', delayClass = '' }) 
   );
 }
 
-/**
- * Standalone avatar token used in the Room Key (wraps the exact same `SalonCharacterGlyph` used at tables).
- */
 export function SalonAvatarToken({ kind, size = 30, delayClass = '', className = '' }) {
   return (
     <svg
@@ -259,9 +322,6 @@ export function SalonAvatarToken({ kind, size = 30, delayClass = '', className =
   );
 }
 
-/**
- * Standalone chair token used in the Room Key (wraps the exact same `SalonChairGlyph` used at tables).
- */
 export function SalonChairToken({ variant = 'open', size = 28, delayClass = '', className = '' }) {
   return (
     <svg
@@ -278,9 +338,6 @@ export function SalonChairToken({ variant = 'open', size = 28, delayClass = '', 
   );
 }
 
-/**
- * Single overhead chair + seated character at a table, reusing `SalonCharacterGlyph` and `SalonChairGlyph` 1:1.
- */
 function OverheadSeat({ side, seat, delayClass = '' }) {
   const isLeft = side === 'left';
   const glyphX = isLeft ? 15 : 181;
@@ -299,7 +356,6 @@ function OverheadSeat({ side, seat, delayClass = '' }) {
 
   return (
     <g>
-      {/* Subtle hand-inked wooden chair back behind the seated character */}
       <path
         d={backArc}
         fill="none"
@@ -310,7 +366,6 @@ function OverheadSeat({ side, seat, delayClass = '' }) {
       <svg x={glyphX} y="37" width="44" height="44" viewBox="0 0 44 44" className="overflow-visible">
         <SalonCharacterGlyph kind={seat.kind} delayClass={delayClass} />
       </svg>
-      {/* Hand-drawn White / Black piece-color pip at the table edge */}
       {seat.pieceColor && (
         <path
           d={`M${pipCx} 55.6C${pipCx + 2.3} 55.4 ${pipCx + 4.0} 57.1 ${pipCx + 3.9} 59.5C${pipCx + 3.8} 61.8 ${pipCx + 2.1} 63.4 ${pipCx - 0.1} 63.3C${pipCx - 2.3} 63.2 ${pipCx - 3.9} 61.6 ${pipCx - 3.8} 59.3C${pipCx - 3.7} 57.1 ${pipCx - 2.1} 55.7 ${pipCx} 55.6Z`}
@@ -324,17 +379,68 @@ function OverheadSeat({ side, seat, delayClass = '' }) {
 }
 
 /**
- * Hand-sketched overhead chess table on crisp white paper.
+ * Renders a single simplified overhead Staunton chess piece strictly centered inside its 7x7 square:
+ * - Pawns: small circular base (`r=1.65`)
+ * - Officers (R/N/B/Q): wider base (`r=2.3`) with concentric top finial dot
+ * - King: wider base (`r=2.45`) with tiny overhead cross finial (`+`)
+ */
+function OverheadChessPiece({ piece, cellSize = 7 }) {
+  const cx = piece.col * cellSize + cellSize / 2;
+  const cy = piece.row * cellSize + cellSize / 2;
+  const isWhite = piece.color === 'white';
+  const fill = isWhite ? '#ffffff' : '#191918';
+  const finial = isWhite ? '#191918' : '#ffffff';
+
+  if (piece.kind === 'pawn') {
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r="1.65"
+        fill={fill}
+        stroke="#191918"
+        strokeWidth="0.95"
+      />
+    );
+  }
+
+  if (piece.kind === 'king') {
+    return (
+      <g>
+        <circle cx={cx} cy={cy} r="2.45" fill={fill} stroke="#191918" strokeWidth="1.05" />
+        <line x1={cx - 1.1} y1={cy} x2={cx + 1.1} y2={cy} stroke={finial} strokeWidth="0.85" strokeLinecap="round" />
+        <line x1={cx} y1={cy - 1.1} x2={cx} y2={cy + 1.1} stroke={finial} strokeWidth="0.85" strokeLinecap="round" />
+      </g>
+    );
+  }
+
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r="2.28" fill={fill} stroke="#191918" strokeWidth="1.0" />
+      <circle cx={cx} cy={cy} r="0.68" fill={finial} />
+    </g>
+  );
+}
+
+/**
+ * Hand-sketched overhead chess table with an authentic 8x8 chessboard (every piece centered
+ * squarely inside its 7x7 square, oriented to match the White and Black seats).
  */
 function OverheadTableIllustration({
   leftSeat,
   rightSeat,
   accent = 'human',
   isLive = false,
-  isDuck = false,
+  placement = START_PLACEMENT,
+  duckSquare = null,
+  whiteOnLeft = true,
   leftDelay = '',
   rightDelay = 'salon-delay-2',
 }) {
+  const cellSize = 7;
+  const boardSize = cellSize * 8; // 56x56
+  const { pieces, duck } = parseOverheadPieces(placement, { whiteOnLeft, duckSquare });
+
   return (
     <svg
       viewBox="0 0 240 118"
@@ -348,7 +454,7 @@ function OverheadTableIllustration({
 
       {/* Hand-drawn organic tabletop contour on pure white */}
       <path
-        d="M76.5 17.5C99.0 16.1 141.5 16.4 163.8 17.8C166.1 39.5 165.8 79.2 163.4 101.0C140.8 102.5 98.8 102.1 76.4 100.8C74.1 78.6 74.4 39.2 76.5 17.5Z"
+        d="M75.5 14.5C98.5 13.1 141.5 13.4 164.5 14.8C166.8 38.5 166.5 80.2 164.1 103.5C141.2 105.0 98.5 104.6 75.4 103.3C73.1 79.6 73.4 38.2 75.5 14.5Z"
         fill="#ffffff"
         stroke="#191918"
         strokeWidth="1.65"
@@ -356,66 +462,74 @@ function OverheadTableIllustration({
         strokeLinejoin="round"
       />
       <path
-        d="M81.2 22.2C101.4 21.1 138.8 21.3 159.0 22.4C160.8 41.8 160.5 76.8 158.7 96.2C138.4 97.3 101.2 97.0 81.1 96.0C79.4 76.5 79.6 41.5 81.2 22.2Z"
+        d="M80.2 19.2C101.0 18.1 139.0 18.3 159.8 19.4C161.6 40.8 161.3 77.8 159.5 98.8C138.6 99.9 101.0 99.6 80.1 98.6C78.4 77.5 78.6 40.5 80.2 19.2Z"
         fill="none"
         stroke="#e5e7eb"
-        strokeWidth="1.05"
+        strokeWidth="1"
       />
 
-      {/* Hand-inked 4x4 inlaid chessboard */}
-      <g transform="translate(94, 33)">
-        {[0, 1, 2, 3].map((row) =>
-          [0, 1, 2, 3].map((col) =>
-            (row + col) % 2 === 1 ? (
+      {/* Simplified 8x8 overhead chessboard (56x56 at x=92, y=31) */}
+      <g transform="translate(92, 31)" data-salon-chessboard="8x8">
+        <rect x="0" y="0" width={boardSize} height={boardSize} fill="#ffffff" />
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((row) =>
+          [0, 1, 2, 3, 4, 5, 6, 7].map((col) =>
+            (row + col) % 2 === 0 ? (
               <rect
                 key={`${row}-${col}`}
-                x={2 + col * 12}
-                y={2 + row * 12}
-                width="12"
-                height="12"
-                rx="0.8"
-                fill="#e5e7eb"
+                x={col * cellSize}
+                y={row * cellSize}
+                width={cellSize}
+                height={cellSize}
+                fill="#dfe4ea"
               />
             ) : null,
           ),
         )}
+
+        {/* Overhead Staunton chess pieces centered inside their squares */}
+        {pieces.map((piece) => (
+          <OverheadChessPiece key={piece.key} piece={piece} cellSize={cellSize} />
+        ))}
+
+        {/* Duck token centered inside its square on Duck Chess boards */}
+        {duck && (
+          <g
+            transform={`translate(${duck.col * cellSize + cellSize / 2}, ${duck.row * cellSize + cellSize / 2})`}
+            className="salon-boil-detail"
+          >
+            <path
+              d="M-2.3 0.7C-2.5 -1.1 -1.1 -2.3 0.5 -2.2C1.9 -2.1 2.8 -1.1 2.9 0.3C3.0 1.6 1.8 2.4 0.1 2.3C-1.4 2.2 -2.2 1.6 -2.3 0.7Z"
+              fill="#f59e0b"
+              stroke="#191918"
+              strokeWidth="1.05"
+            />
+          </g>
+        )}
+
+        {/* Hand-inked outer board frame */}
         <path
-          d="M1.2 1.4C17.8 0.7 34.6 0.9 50.8 1.5C51.5 18.0 51.3 34.5 50.7 50.8C34.2 51.4 17.5 51.2 1.3 50.6C0.7 34.1 0.8 17.8 1.2 1.4Z"
+          d={`M-0.4 -0.3C18.2 -1.0 37.8 -0.8 ${boardSize + 0.4} -0.2C${boardSize + 1.0} 18.4 ${boardSize + 0.8} 37.6 ${boardSize + 0.3} ${boardSize + 0.4}C37.5 ${boardSize + 1.0} 18.0 ${boardSize + 0.8} -0.3 ${boardSize + 0.3}C-0.9 37.5 -0.8 18.2 -0.4 -0.3Z`}
           fill="none"
           stroke="#191918"
           strokeWidth="1.45"
           strokeLinecap="round"
         />
-        {/* Hand-drawn piece tokens */}
-        <circle cx="14" cy="38" r="2.9" fill="#ffffff" stroke="#191918" strokeWidth="1.3" />
-        <circle cx="26" cy="26" r="2.9" fill="#ffffff" stroke="#191918" strokeWidth="1.3" />
-        <circle cx="26" cy="14" r="2.9" fill="#191918" />
-        <circle cx="38" cy="26" r="2.9" fill="#191918" />
-        {isDuck && (
-          <path
-            d="M35.2 39.6C35.0 37.3 36.7 35.8 38.6 35.9C40.3 36.0 41.5 37.2 41.6 38.9C41.7 40.5 40.2 41.5 38.1 41.4C36.3 41.3 35.3 40.6 35.2 39.6Z"
-            fill="#f59e0b"
-            stroke="#191918"
-            strokeWidth="1.2"
-            className="salon-boil-detail"
-          />
-        )}
       </g>
 
-      {/* Subtle hand-drawn tabletop props */}
+      {/* Subtle hand-drawn tabletop props above the board */}
       {accent === 'coach' && (
         <path
-          d="M83.5 23.5L91.2 23.2L91.5 32.8L83.3 33.1Z"
+          d="M83.2 21.2L89.6 21.0L89.8 28.4L83.0 28.6Z"
           fill="#f6d5c9"
           stroke="#191918"
-          strokeWidth="1.15"
+          strokeWidth="1.1"
           strokeLinejoin="round"
         />
       )}
       {(accent === 'robot' || isLive) && (
-        <g stroke="#191918" strokeWidth="1.15" strokeLinecap="round">
-          <path d="M110.2 22.8C116.5 22.4 123.6 22.5 129.8 22.9L129.6 29.1L110.4 29.0Z" fill="#ffffff" />
-          <line x1="120" y1="22.8" x2="120" y2="29.0" />
+        <g stroke="#191918" strokeWidth="1.1" strokeLinecap="round">
+          <path d="M111.0 21.0C117.0 20.6 123.0 20.7 129.0 21.1L128.8 26.6L111.2 26.5Z" fill="#ffffff" />
+          <line x1="120" y1="21.0" x2="120" y2="26.5" />
         </g>
       )}
     </svg>
@@ -489,7 +603,7 @@ export default function ChessSalonRoom({
 
       {/* Clean White Floorplan Grid */}
       <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {/* TABLE 01: Coach */}
+        {/* TABLE 01: Coach (plays Black on left, open White chair for visitor on right) */}
         <li className="flex flex-col justify-between border-2 border-gray-200 bg-white p-4 transition-colors hover:border-foreground">
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -507,6 +621,8 @@ export default function ChessSalonRoom({
                 accent="coach"
                 leftSeat={{ state: 'occupied', kind: 'coach', pieceColor: 'black' }}
                 rightSeat={{ state: 'open' }}
+                placement={COACH_PLACEMENT}
+                whiteOnLeft={false}
                 leftDelay="salon-delay-1"
                 rightDelay="salon-delay-3"
               />
@@ -529,7 +645,7 @@ export default function ChessSalonRoom({
           </Link>
         </li>
 
-        {/* TABLE 02: AI Robot */}
+        {/* TABLE 02: AI Robot (plays Black on left, open White chair for visitor on right) */}
         <li className="flex flex-col justify-between border-2 border-gray-200 bg-white p-4 transition-colors hover:border-foreground">
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -547,6 +663,8 @@ export default function ChessSalonRoom({
                 accent="robot"
                 leftSeat={{ state: 'occupied', kind: 'robot', pieceColor: 'black' }}
                 rightSeat={{ state: 'open' }}
+                placement={ROBOT_PLACEMENT}
+                whiteOnLeft={false}
                 leftDelay="salon-delay-2"
                 rightDelay="salon-delay-1"
               />
@@ -569,7 +687,7 @@ export default function ChessSalonRoom({
           </Link>
         </li>
 
-        {/* TABLES 03+: Human Tables */}
+        {/* TABLES 03+: Human Tables (renders live FEN & duckSquare on 8x8 overhead board!) */}
         {games.map((game, index) => {
           const tableNum = String(index + 3).padStart(2, '0');
           const hostName = game.host?.username || 'Anonymous';
@@ -579,8 +697,8 @@ export default function ChessSalonRoom({
           const isOwnTable = Boolean(currentUserId && game.host_id === currentUserId);
           const hostIsWhite = (game.host_color || 'white') === 'white';
           const variantMeta = VARIANTS[game.variant] || VARIANTS.standard;
-          const isDuck = game.variant === 'duck' || game.variant === 'duck-decay';
           const moveCount = Math.max(1, Math.floor((Number(game.seq) || 1) / 2));
+          const { placement, duckSquare } = extractTableBoardPosition(game);
 
           const unoccupiedSeat = isInviteOnly ? { state: 'reserved' } : { state: 'open' };
           const leftSeat = hostIsWhite
@@ -638,7 +756,9 @@ export default function ChessSalonRoom({
                     leftSeat={leftSeat}
                     rightSeat={rightSeat}
                     isLive={isActive}
-                    isDuck={isDuck}
+                    placement={placement}
+                    duckSquare={duckSquare}
+                    whiteOnLeft
                     leftDelay={delayA}
                     rightDelay={delayB}
                   />
@@ -723,7 +843,7 @@ export default function ChessSalonRoom({
           );
         })}
 
-        {/* Clean Empty Table Card */}
+        {/* Clean Empty Table Card (full starting 32-piece 8x8 setup waiting for two players) */}
         <li className="flex flex-col justify-between border-2 border-dashed border-gray-300 bg-white p-4 transition-colors hover:border-foreground">
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -740,6 +860,8 @@ export default function ChessSalonRoom({
                 accent="human"
                 leftSeat={{ state: 'open' }}
                 rightSeat={{ state: 'open' }}
+                placement={START_PLACEMENT}
+                whiteOnLeft
                 leftDelay="salon-delay-2"
                 rightDelay="salon-delay-3"
               />
