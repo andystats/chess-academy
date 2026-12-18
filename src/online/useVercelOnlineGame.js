@@ -50,6 +50,19 @@ function snapshotView(game) {
   };
 }
 
+function extractPlayersMeta(serverGame, fallbackHostColor = 'white') {
+  if (!serverGame) return null;
+  const hColor = serverGame.host_color || fallbackHostColor;
+  const hostName = serverGame.host?.username || 'Host';
+  const joinerName = serverGame.joiner?.username || (serverGame.joiner_id ? 'Challenger' : null);
+  return {
+    white: hColor === 'white' ? hostName : joinerName,
+    black: hColor === 'black' ? hostName : joinerName,
+    status: serverGame.status || 'waiting',
+    noPublicJoin: Boolean(serverGame.noPublicJoin),
+  };
+}
+
 export function useVercelOnlineGame({
   gameId,
   variant,
@@ -60,6 +73,9 @@ export function useVercelOnlineGame({
   selfId,
   initialServerGame = null,
   initialSeatTaken = false,
+  isSpectator: initialIsSpectator = false,
+  inviteRequired = false,
+  inviteKey = '',
 }) {
   const gameRef = useRef(null);
   const seqRef = useRef(0);
@@ -115,6 +131,12 @@ export function useVercelOnlineGame({
   const [duplicateHostTab, setDuplicateHostTab] = useState(false);
   const [repairMode, setRepairMode] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [spectatorCount, setSpectatorCount] = useState(0);
+  const [playersMeta, setPlayersMeta] = useState(() =>
+    extractPlayersMeta(initialServerGame, hostColor),
+  );
+
+  const effectiveSpectator = Boolean(initialIsSpectator || seatTaken);
 
   const syncView = useCallback(() => {
     setView(composeView());
@@ -123,6 +145,8 @@ export function useVercelOnlineGame({
   const adoptServerGame = useCallback(
     (serverGame, { force = false } = {}) => {
       if (!serverGame || typeof serverGame.state !== 'string' || !serverGame.state) return;
+      setPlayersMeta(extractPlayersMeta(serverGame, hostColor));
+
       const epoch = Number(serverGame.epoch) || 0;
       const seq = Number(serverGame.seq) || 0;
       const isNewer =
@@ -131,7 +155,9 @@ export function useVercelOnlineGame({
         (epoch === epochRef.current && seq > seqRef.current) ||
         !synced;
 
-      if (serverGame.players && typeof serverGame.players === 'object') {
+      if (initialIsSpectator) {
+        setSeatTaken(false);
+      } else if (serverGame.players && typeof serverGame.players === 'object') {
         const claimed = serverGame.players[selfColor];
         setSeatTaken(claimed != null && claimed !== selfId);
       }
@@ -163,19 +189,28 @@ export function useVercelOnlineGame({
       setSynced(true);
       syncView();
     },
-    [variant, hostColor, selfColor, selfId, gameId, synced, syncView],
+    [variant, hostColor, selfColor, selfId, gameId, synced, syncView, initialIsSpectator],
   );
 
   const pullState = useCallback(async () => {
     try {
-      const data = await fetchVercelGameState({ gameId, playerId: selfId, isHost });
+      const data = await fetchVercelGameState({
+        gameId,
+        playerId: selfId,
+        isHost: isHost && !effectiveSpectator,
+        isSpectator: effectiveSpectator,
+      });
       if (!data.configured) {
         setConnStatus('unconfigured');
         return;
       }
+      if (data.forbidden) {
+        setConnStatus('error');
+        return;
+      }
       if (!data.found) {
         // Direct invite-only game created locally: initialize on server if we are host
-        if (isHost) {
+        if (isHost && !effectiveSpectator) {
           const created = await createVercelMatch({
             playerId: selfId,
             username: 'Host',
@@ -200,10 +235,11 @@ export function useVercelOnlineGame({
       if (Array.isArray(data.chat)) {
         setMessages(data.chat);
       }
+      setSpectatorCount(Number(data.spectatorCount) || 0);
       const activePeers = (data.activePlayerIds || []).filter((id) => id !== selfId);
       setPeerPresent(activePeers.length > 0);
       const otherHosts = (data.hostActiveIds || []).filter((id) => id !== selfId);
-      setDuplicateHostTab(isHost && otherHosts.length > 0);
+      setDuplicateHostTab(isHost && !effectiveSpectator && otherHosts.length > 0);
     } catch {
       setConnStatus((prev) => (prev === 'connected' ? 'reconnecting' : 'error'));
     }
@@ -211,6 +247,7 @@ export function useVercelOnlineGame({
     gameId,
     selfId,
     isHost,
+    effectiveSpectator,
     variant,
     hostColor,
     variantOptions,
@@ -229,7 +266,8 @@ export function useVercelOnlineGame({
         await pullState();
       }
       if (cancelled) return;
-      const delay = !isMyTurn || !peerPresent ? WAIT_POLL_MS : OWN_TURN_POLL_MS;
+      const delay =
+        effectiveSpectator || !isMyTurn || !peerPresent ? WAIT_POLL_MS : OWN_TURN_POLL_MS;
       timerId = setTimeout(tick, delay);
     };
 
@@ -250,9 +288,10 @@ export function useVercelOnlineGame({
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('online', onOnline);
     };
-  }, [pullState, isMyTurn, peerPresent]);
+  }, [pullState, isMyTurn, peerPresent, effectiveSpectator]);
 
   const canMovePiece =
+    !effectiveSpectator &&
     connStatus === 'connected' &&
     synced &&
     !seatTaken &&
@@ -261,6 +300,7 @@ export function useVercelOnlineGame({
     !view.result;
 
   const canLiftDuck =
+    !effectiveSpectator &&
     view.phase === 'duck' &&
     isMyTurn &&
     !view.result &&
@@ -270,6 +310,7 @@ export function useVercelOnlineGame({
 
   const repairTargets = useMemo(
     () =>
+      !effectiveSpectator &&
       view.primeEnabled &&
       isMyTurn &&
       view.phase === 'piece' &&
@@ -278,6 +319,7 @@ export function useVercelOnlineGame({
         ? [...view.decaySquares, ...view.brokenSquares]
         : [],
     [
+      effectiveSpectator,
       view.primeEnabled,
       isMyTurn,
       view.phase,
@@ -293,7 +335,8 @@ export function useVercelOnlineGame({
     async (intent) => {
       inFlightMoveRef.current = true;
       try {
-        const res = await postVercelMove({ gameId, playerId: selfId, intent });
+        const payload = inviteKey ? { ...intent, inviteKey } : intent;
+        const res = await postVercelMove({ gameId, playerId: selfId, intent: payload });
         if (res?.game) {
           adoptServerGame(res.game, { force: true });
         }
@@ -304,7 +347,7 @@ export function useVercelOnlineGame({
         inFlightMoveRef.current = false;
       }
     },
-    [gameId, selfId, adoptServerGame, pullState],
+    [gameId, selfId, inviteKey, adoptServerGame, pullState],
   );
 
   const commitTurn = useCallback(
@@ -376,6 +419,7 @@ export function useVercelOnlineGame({
 
   const onSquareClick = useCallback(
     (square) => {
+      if (effectiveSpectator) return;
       const game = gameRef.current;
       if (repairMode && repairTargets.includes(square)) {
         repairSquare(square);
@@ -390,6 +434,7 @@ export function useVercelOnlineGame({
       onBaseSquareClick(square);
     },
     [
+      effectiveSpectator,
       repairMode,
       repairTargets,
       repairSquare,
@@ -402,17 +447,17 @@ export function useVercelOnlineGame({
   );
 
   const resign = useCallback(async () => {
-    if (resignedRef.current || gameRef.current.result()) return;
+    if (effectiveSpectator || resignedRef.current || gameRef.current.result()) return;
     try {
       const updated = await postVercelResign({ gameId, playerId: selfId });
       adoptServerGame(updated, { force: true });
     } catch {
       await pullState();
     }
-  }, [gameId, selfId, adoptServerGame, pullState]);
+  }, [effectiveSpectator, gameId, selfId, adoptServerGame, pullState]);
 
   const newGame = useCallback(async () => {
-    if (!isHost) return;
+    if (!isHost || effectiveSpectator) return;
     try {
       const updated = await postVercelNewGame({ gameId, playerId: selfId });
       setOrientation(selfColor);
@@ -420,7 +465,7 @@ export function useVercelOnlineGame({
     } catch {
       await pullState();
     }
-  }, [isHost, gameId, selfId, selfColor, adoptServerGame, pullState]);
+  }, [isHost, effectiveSpectator, gameId, selfId, selfColor, adoptServerGame, pullState]);
 
   const flipBoard = useCallback(() => setOrientation(opposite), []);
 
@@ -430,6 +475,7 @@ export function useVercelOnlineGame({
 
   const sendChat = useCallback(
     async (text) => {
+      if (effectiveSpectator) return;
       const trimmed = (text || '').trim();
       if (!trimmed) return;
       const messageId = randomId().slice(0, 12);
@@ -447,11 +493,13 @@ export function useVercelOnlineGame({
         // Next poll will reconcile chat state
       }
     },
-    [gameId, selfId, selfColor],
+    [effectiveSpectator, gameId, selfId, selfColor],
   );
 
   const duckTargets =
-    view.phase === 'duck' && isMyTurn && !view.result ? gameRef.current.legalDuckTargets() : [];
+    !effectiveSpectator && view.phase === 'duck' && isMyTurn && !view.result
+      ? gameRef.current.legalDuckTargets()
+      : [];
 
   return {
     fen: view.fen,
@@ -476,6 +524,11 @@ export function useVercelOnlineGame({
     flipBoard,
     variant,
     isHost,
+    isSpectator: initialIsSpectator,
+    inviteRequired,
+    inviteKey,
+    spectatorCount,
+    playersMeta,
     serverAuthoritative: true,
     phase: view.phase,
     duckSquare: view.duckSquare,

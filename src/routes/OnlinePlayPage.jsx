@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Lock } from 'lucide-react';
 import BackLink from '../components/ui/BackLink.jsx';
 import EngineGameView from '../components/EngineGameView.jsx';
 import OnlineGamePanel from '../components/OnlineGamePanel.jsx';
@@ -11,7 +11,11 @@ import { loadHostConfig, selfId } from '../online/localSnapshot.js';
 import { ensureSessionAndProfile, loadDisplayName } from '../online/lobbyApi.js';
 import { VARIANTS, variantOptionsFromSerialized } from '../online/rules.js';
 import { isRealtimeConfigured, supabase } from '../lib/supabase.js';
-import { getOnlineBackendMode, joinVercelMatch } from '../online/vercelOnlineApi.js';
+import {
+  fetchVercelGameState,
+  getOnlineBackendMode,
+  joinVercelMatch,
+} from '../online/vercelOnlineApi.js';
 
 function readDuckDecayOptions(searchParams) {
   const defaults = VARIANTS['duck-decay'].defaults;
@@ -27,28 +31,90 @@ function readDuckDecayOptions(searchParams) {
   };
 }
 
+function resolveVariantOptions(g, searchParams) {
+  const raw = g.variantOptions || {};
+  if (Object.keys(raw).length > 0) return raw;
+  try {
+    return variantOptionsFromSerialized(g.variant, g.state);
+  } catch {
+    return g.variant === 'duck-decay' ? readDuckDecayOptions(searchParams) : {};
+  }
+}
+
 export default function OnlinePlayPage() {
   const { gameId } = useParams();
   const [searchParams] = useSearchParams();
   const backendMode = getOnlineBackendMode();
   const isVercelBackend = backendMode === 'vercel';
+  const watchMode = searchParams.get('watch') === '1';
 
   const [dbConfig, setDbConfig] = useState(null);
+  const [accessError, setAccessError] = useState(null);
+  const [notFoundInWatch, setNotFoundInWatch] = useState(false);
   const [vercelUnconfigured, setVercelUnconfigured] = useState(false);
   const [loading, setLoading] = useState(isVercelBackend ? true : isRealtimeConfigured);
 
-  // --- Vercel + Upstash Redis Match Join / Load ---
+  // --- Vercel + Upstash Redis Match Join / Watch / Load ---
   useEffect(() => {
-    if (!isVercelBackend) return;
+    if (!isVercelBackend) return undefined;
 
     let cancelled = false;
     async function initVercelPlay() {
       const pid = selfId();
+      const storedHost = loadHostConfig(gameId);
+      const inviteKey = searchParams.get('invite') || storedHost?.inviteKey || '';
+      setAccessError(null);
+      setNotFoundInWatch(false);
+
       try {
+        if (watchMode) {
+          const stateRes = await fetchVercelGameState({
+            gameId,
+            playerId: pid,
+            isHost: false,
+            isSpectator: true,
+          });
+          if (cancelled) return;
+
+          if (!stateRes.configured) {
+            setVercelUnconfigured(true);
+            setLoading(false);
+            return;
+          }
+          if (stateRes.forbidden) {
+            setAccessError(
+              stateRes.error || 'This match is private and does not allow spectators.',
+            );
+            setLoading(false);
+            return;
+          }
+          if (!stateRes.found || !stateRes.game) {
+            setNotFoundInWatch(true);
+            setLoading(false);
+            return;
+          }
+
+          const g = stateRes.game;
+          setDbConfig({
+            variant: g.variant,
+            hostColor: g.host_color,
+            isHost: false,
+            isSpectator: true,
+            inviteRequired: false,
+            inviteKey: '',
+            variantOptions: resolveVariantOptions(g, searchParams),
+            initialServerGame: g,
+            initialSeatTaken: false,
+          });
+          setLoading(false);
+          return;
+        }
+
         const joined = await joinVercelMatch({
           gameId,
           playerId: pid,
           username: loadDisplayName() || 'Player',
+          inviteKey,
         });
         if (cancelled) return;
 
@@ -58,24 +124,28 @@ export default function OnlinePlayPage() {
           return;
         }
 
+        if (joined.forbidden) {
+          setAccessError(
+            joined.error || 'This match is invite-only — ask the host for their invite link.',
+          );
+          setLoading(false);
+          return;
+        }
+
         if (joined.found && joined.game) {
           const g = joined.game;
           const isHost = g.host_id === pid;
-          let variantOptions = g.variantOptions || {};
-          if (!Object.keys(variantOptions).length) {
-            try {
-              variantOptions = variantOptionsFromSerialized(g.variant, g.state);
-            } catch {
-              variantOptions = g.variant === 'duck-decay' ? readDuckDecayOptions(searchParams) : {};
-            }
-          }
+          const inviteOnlySpectator = Boolean(joined.inviteRequired);
           setDbConfig({
             variant: g.variant,
             hostColor: g.host_color,
             isHost,
-            variantOptions,
+            isSpectator: inviteOnlySpectator,
+            inviteRequired: inviteOnlySpectator,
+            inviteKey: isHost ? storedHost?.inviteKey || inviteKey : inviteKey,
+            variantOptions: resolveVariantOptions(g, searchParams),
             initialServerGame: g,
-            initialSeatTaken: Boolean(joined.seatTaken),
+            initialSeatTaken: Boolean(joined.seatTaken) && !inviteOnlySpectator,
           });
         }
       } catch (err) {
@@ -88,7 +158,7 @@ export default function OnlinePlayPage() {
     return () => {
       cancelled = true;
     };
-  }, [isVercelBackend, gameId, searchParams]);
+  }, [isVercelBackend, gameId, searchParams, watchMode]);
 
   // --- Legacy Supabase Match Join / Load ---
   useEffect(() => {
@@ -105,7 +175,7 @@ export default function OnlinePlayPage() {
         .single();
 
       if (!error && data) {
-        const isHost = data.host_id === user?.id;
+        const isHost = !watchMode && data.host_id === user?.id;
         let variantOptions = {};
         try {
           variantOptions = variantOptionsFromSerialized(data.variant, data.state);
@@ -116,10 +186,11 @@ export default function OnlinePlayPage() {
           variant: data.variant,
           hostColor: data.host_color,
           isHost,
+          isSpectator: watchMode,
           variantOptions,
         });
 
-        if (!isHost && data.status === 'waiting' && !data.joiner_id && user) {
+        if (!watchMode && !isHost && data.status === 'waiting' && !data.joiner_id && user) {
           const { error: joinError } = await supabase
             .from('games')
             .update({
@@ -137,13 +208,18 @@ export default function OnlinePlayPage() {
     }
 
     initPlay();
-  }, [isVercelBackend, gameId, searchParams]);
+  }, [isVercelBackend, gameId, searchParams, watchMode]);
 
   const config = useMemo(() => {
     if (dbConfig) return dbConfig;
+    if (watchMode && notFoundInWatch) return null;
 
-    const hostConfig = loadHostConfig(gameId);
-    if (hostConfig && Object.hasOwn(VARIANTS, hostConfig.variant)) return { ...hostConfig, isHost: true };
+    if (!watchMode) {
+      const hostConfig = loadHostConfig(gameId);
+      if (hostConfig && Object.hasOwn(VARIANTS, hostConfig.variant)) {
+        return { ...hostConfig, isHost: true };
+      }
+    }
 
     const variant = searchParams.get('v');
     const hostSideChar = searchParams.get('host');
@@ -152,14 +228,23 @@ export default function OnlinePlayPage() {
 
     const hostColor = hostSideChar === 'w' ? 'white' : 'black';
     const variantOptions = variant === 'duck-decay' ? readDuckDecayOptions(searchParams) : {};
-    return { variant, hostColor, isHost: false, variantOptions };
-  }, [gameId, searchParams, dbConfig]);
+    return {
+      variant,
+      hostColor,
+      isHost: false,
+      isSpectator: watchMode,
+      inviteKey: searchParams.get('invite') || '',
+      variantOptions,
+    };
+  }, [gameId, searchParams, dbConfig, watchMode, notFoundInWatch]);
 
   if (loading) {
     return (
       <div className="flex h-96 flex-col items-center justify-center gap-4 text-gray-500">
         <Loader2 className="animate-spin" size={32} />
-        <p className="font-mono text-xs font-bold uppercase tracking-widest">Joining match…</p>
+        <p className="font-mono text-xs font-bold uppercase tracking-widest">
+          {watchMode ? 'Opening spectator view…' : 'Joining match…'}
+        </p>
       </div>
     );
   }
@@ -167,9 +252,26 @@ export default function OnlinePlayPage() {
   if (vercelUnconfigured && isVercelBackend) {
     return (
       <div>
-        <BackLink to="/arena" label="Practice Arena" />
+        <BackLink to="/arena/online" label="Online Lobby" />
         <div className="mx-auto max-w-2xl px-4 py-12">
           <RealtimeNotConfigured mode="vercel" />
+        </div>
+      </div>
+    );
+  }
+
+  if (accessError) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 text-center">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+          <Lock size={22} />
+        </div>
+        <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-foreground">
+          Private Table
+        </h1>
+        <p className="mt-2 text-sm text-gray-600">{accessError}</p>
+        <div className="mt-8 flex justify-center">
+          <BackLink to="/arena/online" label="Return to Chess Salon" />
         </div>
       </div>
     );
@@ -179,19 +281,27 @@ export default function OnlinePlayPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
         <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-foreground">
-          Invalid invite link
+          {watchMode ? 'Match ended or unavailable' : 'Invalid invite link'}
         </h1>
         <p className="mt-2 text-sm text-gray-600">
-          This link looks broken or expired. Ask your friend to send a new one.
+          {watchMode
+            ? 'This table has closed or finished. Head back to the salon to watch another game.'
+            : 'This link looks broken or expired. Ask your friend to send a new one.'}
         </p>
-        <div className="mt-8">
-          <BackLink to="/arena" label="Return to Arena" />
+        <div className="mt-8 flex justify-center">
+          <BackLink to="/arena/online" label="Return to Chess Salon" />
         </div>
       </div>
     );
   }
 
-  const selfColor = config.isHost ? config.hostColor : (config.hostColor === 'white' ? 'black' : 'white');
+  const selfColor = config.isSpectator
+    ? 'white'
+    : config.isHost
+      ? config.hostColor
+      : config.hostColor === 'white'
+        ? 'black'
+        : 'white';
   const fullConfig = { ...config, selfColor, selfId: selfId() };
 
   return isVercelBackend ? (
@@ -205,7 +315,7 @@ function VercelOnlineGameWrapper({ gameId, config }) {
   const game = useVercelOnlineGame({ gameId, ...config });
   return (
     <div>
-      <BackLink to="/arena" label="Practice Arena" />
+      <BackLink to="/arena/online" label="Online Lobby" />
       <EngineGameView game={game} panel={<OnlineGamePanel game={game} />} />
     </div>
   );
@@ -215,7 +325,7 @@ function SupabaseOnlineGameWrapper({ gameId, config }) {
   const game = useOnlineGame({ gameId, ...config });
   return (
     <div>
-      <BackLink to="/arena" label="Practice Arena" />
+      <BackLink to="/arena/online" label="Online Lobby" />
       <EngineGameView game={game} panel={<OnlineGamePanel game={game} />} />
     </div>
   );

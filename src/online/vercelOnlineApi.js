@@ -80,6 +80,8 @@ export async function createVercelMatch({
   variantOptions,
   gameId,
   listed = true,
+  noPublicJoin = false,
+  allowSpectators = true,
 }) {
   const { httpOk, nonJson, data } = await requestJson('/api/online', {
     method: 'POST',
@@ -92,6 +94,8 @@ export async function createVercelMatch({
       variantOptions,
       gameId,
       listed,
+      noPublicJoin,
+      allowSpectators,
     }),
   });
   if (nonJson || !httpOk || !data?.ok) {
@@ -100,7 +104,7 @@ export async function createVercelMatch({
   return data.game;
 }
 
-export async function joinVercelMatch({ gameId, playerId, username }) {
+export async function joinVercelMatch({ gameId, playerId, username, inviteKey = '' }) {
   const { nonJson, status, data } = await requestJson('/api/online', {
     method: 'POST',
     body: JSON.stringify({
@@ -108,6 +112,7 @@ export async function joinVercelMatch({ gameId, playerId, username }) {
       gameId,
       playerId,
       username,
+      inviteKey,
     }),
   });
   if (nonJson) {
@@ -121,6 +126,8 @@ export async function joinVercelMatch({ gameId, playerId, username }) {
     found: Boolean(data?.game),
     ok: Boolean(data?.ok),
     seatTaken: Boolean(data?.seatTaken),
+    inviteRequired: Boolean(data?.inviteRequired),
+    forbidden: status === 403,
     role: data?.role || null,
     game: data?.game || null,
     error: data?.error || null,
@@ -142,18 +149,32 @@ export async function cancelVercelMatch({ gameId, playerId }) {
   return data.game;
 }
 
-export async function fetchVercelGameState({ gameId, playerId, isHost }) {
+export async function fetchVercelGameState({
+  gameId,
+  playerId,
+  isHost,
+  isSpectator = false,
+}) {
   const params = new URLSearchParams({
     action: 'state',
     gameId,
     playerId: playerId || '',
     isHost: isHost ? '1' : '0',
+    watch: isSpectator ? '1' : '0',
   });
-  const { httpOk, nonJson, data } = await requestJson(`/api/online?${params.toString()}`, {
+  const { httpOk, status, nonJson, data } = await requestJson(`/api/online?${params.toString()}`, {
     method: 'GET',
   });
   if (nonJson || !data) {
     return { configured: false, found: false };
+  }
+  if (status === 403) {
+    return {
+      configured: true,
+      found: false,
+      forbidden: true,
+      error: data.error || 'This match is private and does not allow spectators.',
+    };
   }
   if (!httpOk || data.ok === false) {
     throw new Error(data.error || 'Failed to sync game state.');

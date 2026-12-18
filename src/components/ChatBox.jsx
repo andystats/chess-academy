@@ -5,7 +5,7 @@ import { Send } from 'lucide-react';
 // Chat with your opponent during an online game. Messages are {id, by (a colour), text}; `selfColor`
 // decides which side a bubble sits on (yours right, theirs left). Ephemeral — no history beyond the
 // session (see src/online/useOnlineGame.js).
-export default function ChatBox({ messages, onSend, selfColor }) {
+export default function ChatBox({ messages, onSend, selfColor, readOnly = false }) {
   const [text, setText] = useState('');
   const listRef = useRef(null);
 
@@ -18,16 +18,16 @@ export default function ChatBox({ messages, onSend, selfColor }) {
 
   const submit = (event) => {
     event.preventDefault();
-    if (!text.trim()) return;
+    if (readOnly || !text.trim()) return;
     onSend(text);
     setText('');
   };
 
   return (
     <div className="flex flex-col border-3 border-foreground bg-white">
-      <div ref={listRef} className="h-48 space-y-1.5 overflow-y-auto p-3 text-sm">
+      <div ref={listRef} className={clsx('space-y-1.5 overflow-y-auto p-3 text-sm', readOnly ? 'h-36' : 'h-48')}>
         {messages.length === 0 ? (
-          <p className="text-gray-400">Say hi to your opponent 👋</p>
+          <p className="text-gray-400">{readOnly ? 'No table chat yet.' : 'Say hi to your opponent 👋'}</p>
         ) : (
           messages.map((message) => (
             <div key={message.id} className={clsx('flex', message.by === selfColor ? 'justify-end' : 'justify-start')}>
@@ -43,19 +43,21 @@ export default function ChatBox({ messages, onSend, selfColor }) {
           ))
         )}
       </div>
-      <form onSubmit={submit} className="flex gap-2 border-t-3 border-foreground p-2">
-        <input
-          type="text"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Message…"
-          maxLength={500}
-          className="min-h-touch flex-1 px-2 text-sm focus:outline-none"
-        />
-        <button type="submit" disabled={!text.trim()} className="tao-btn-primary px-3 disabled:opacity-40" aria-label="Send message">
-          <Send size={16} />
-        </button>
-      </form>
+      {!readOnly && (
+        <form onSubmit={submit} className="flex gap-2 border-t-3 border-foreground p-2">
+          <input
+            type="text"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Message…"
+            maxLength={500}
+            className="min-h-touch flex-1 px-2 text-sm focus:outline-none"
+          />
+          <button type="submit" disabled={!text.trim()} className="tao-btn-primary px-3 disabled:opacity-40" aria-label="Send message">
+            <Send size={16} />
+          </button>
+        </form>
+      )}
     </div>
   );
 }

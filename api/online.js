@@ -268,14 +268,26 @@ function parsePresenceHash(rawHash, now) {
   }
 
   const activePlayerIds = [];
-  let hostActiveIds = [];
+  const hostActiveIds = [];
+  let spectatorCount = 0;
   for (const [pid, meta] of entries.entries()) {
     if (now - (Number(meta.seenAt) || 0) <= PRESENCE_ACTIVE_MS) {
-      activePlayerIds.push(pid);
-      if (meta.isHost) hostActiveIds.push(pid);
+      if (meta.isSpectator) {
+        spectatorCount += 1;
+      } else {
+        activePlayerIds.push(pid);
+        if (meta.isHost) hostActiveIds.push(pid);
+      }
     }
   }
-  return { entries, activePlayerIds, hostActiveIds };
+  return { entries, activePlayerIds, hostActiveIds, spectatorCount };
+}
+
+function publicLobbyGameView(game) {
+  if (!game) return null;
+  const rest = { ...game };
+  delete rest.inviteKey;
+  return rest;
 }
 
 /**
@@ -324,10 +336,16 @@ function applyServerTurn(game, playerId, intent, presenceEntries, now) {
   const currentClaimant = players[turnColor];
   if (currentClaimant == null) {
     if (turnColor !== game.host_color && playerId !== game.host_id) {
+      if (game.noPublicJoin && game.inviteKey && intent.inviteKey !== game.inviteKey) {
+        return { applied: false, reason: 'This match is invite-only.' };
+      }
       players[turnColor] = playerId;
       game.joiner_id = game.joiner_id || playerId;
     }
   } else if (currentClaimant !== playerId && turnColor !== game.host_color && playerId !== game.host_id) {
+    if (game.noPublicJoin && game.inviteKey && intent.inviteKey !== game.inviteKey) {
+      return { applied: false, reason: 'This match is invite-only.' };
+    }
     const prevMeta = presenceEntries.get(currentClaimant);
     const prevOffline = !prevMeta || now - (Number(prevMeta.seenAt) || 0) > SEAT_RECLAIM_OFFLINE_MS;
     if (prevOffline) {
@@ -433,8 +451,13 @@ export default async function handler(req, res) {
 
         for (let i = 0; i < lobbyIds.length; i += 1) {
           const parsed = parseJson(rawGames[i], null);
-          if (parsed && parsed.status === 'waiting') {
-            games.push(parsed);
+          const visibleInRoom =
+            parsed &&
+            parsed.allowSpectators !== false &&
+            (parsed.status === 'waiting' || parsed.status === 'active') &&
+            !parsed.result;
+          if (visibleInRoom) {
+            games.push(publicLobbyGameView(parsed));
           } else {
             staleIds.push(lobbyIds[i]);
           }
@@ -456,6 +479,7 @@ export default async function handler(req, res) {
         const id = sanitizeId(urlObj.searchParams.get('gameId'));
         const playerId = sanitizeId(urlObj.searchParams.get('playerId'));
         const isHostParam = urlObj.searchParams.get('isHost') === '1';
+        const isSpectatorParam = urlObj.searchParams.get('watch') === '1';
         if (!id) {
           return res.status(400).json({ ok: false, error: 'Invalid gameId.' });
         }
@@ -466,7 +490,16 @@ export default async function handler(req, res) {
         ];
         if (playerId) {
           commands.push(
-            ['HSET', presKey(id), playerId, JSON.stringify({ isHost: isHostParam, seenAt: now })],
+            [
+              'HSET',
+              presKey(id),
+              playerId,
+              JSON.stringify({
+                isHost: isSpectatorParam ? false : isHostParam,
+                isSpectator: isSpectatorParam,
+                seenAt: now,
+              }),
+            ],
             ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
           );
         }
@@ -486,19 +519,27 @@ export default async function handler(req, res) {
           });
         }
 
+        if (isSpectatorParam && game.allowSpectators === false && game.host_id !== playerId && game.joiner_id !== playerId) {
+          return res.status(403).json({
+            ok: false,
+            error: 'This match is private and does not allow spectators.',
+          });
+        }
+
         const chat = Array.isArray(rawChat)
           ? rawChat.map((item) => parseJson(item, null)).filter(Boolean)
           : [];
-        const { activePlayerIds, hostActiveIds } = parsePresenceHash(rawPres, now);
+        const { activePlayerIds, hostActiveIds, spectatorCount } = parsePresenceHash(rawPres, now);
 
         return res.status(200).json({
           ok: true,
           configured: true,
           found: true,
-          game,
+          game: publicLobbyGameView(game),
           chat,
           activePlayerIds,
           hostActiveIds,
+          spectatorCount,
         });
       }
 
@@ -524,6 +565,9 @@ export default async function handler(req, res) {
       const variantOptions = sanitizeVariantOptions(variant, body.variantOptions);
       const username = sanitizeUsername(body.username);
       const id = sanitizeId(body.gameId, 36) || randomUUID().replace(/-/g, '').slice(0, 16);
+      const noPublicJoin = Boolean(body.noPublicJoin);
+      const allowSpectators = body.allowSpectators !== false && body.listed !== false;
+      const inviteKey = noPublicJoin ? randomUUID().replace(/-/g, '').slice(0, 12) : null;
       const initialState = createVariantGame(variant, undefined, variantOptions).serialize();
 
       const game = {
@@ -536,6 +580,9 @@ export default async function handler(req, res) {
         joiner: null,
         host_color: hostColor,
         status: 'waiting',
+        noPublicJoin,
+        allowSpectators,
+        inviteKey,
         epoch: now,
         seq: 1,
         players: {
@@ -550,14 +597,15 @@ export default async function handler(req, res) {
 
       const commands = [
         ['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS],
-        ['HSET', presKey(id), playerId, JSON.stringify({ isHost: true, seenAt: now })],
+        ['HSET', presKey(id), playerId, JSON.stringify({ isHost: true, isSpectator: false, seenAt: now })],
         ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
       ];
-      if (body.listed !== false) {
+      if (allowSpectators) {
         commands.push(['ZADD', LOBBY_KEY, now, id]);
       }
       await store.pipeline(commands);
 
+      // Return full `game` (including `inviteKey`) to the host who created it so they can share the invite link
       return res.status(200).json({ ok: true, configured: true, game });
     }
 
@@ -599,9 +647,11 @@ export default async function handler(req, res) {
 
     if (action === 'join') {
       const username = sanitizeUsername(body.username);
+      const providedInviteKey = typeof body.inviteKey === 'string' ? body.inviteKey.trim() : '';
+
       if (game.host_id === playerId) {
         await store.pipeline([
-          ['HSET', presKey(id), playerId, JSON.stringify({ isHost: true, seenAt: now })],
+          ['HSET', presKey(id), playerId, JSON.stringify({ isHost: true, isSpectator: false, seenAt: now })],
           ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
         ]);
         return res.status(200).json({ ok: true, role: 'host', seatTaken: false, game });
@@ -609,6 +659,34 @@ export default async function handler(req, res) {
 
       const joinerColor = oppositeColor(game.host_color);
       const currentJoiner = game.players?.[joinerColor] ?? game.joiner_id ?? null;
+
+      // Enforce invite-only opt-out when a stranger without the invite key tries to claim the seat
+      if (
+        game.noPublicJoin &&
+        game.inviteKey &&
+        currentJoiner !== playerId &&
+        providedInviteKey !== game.inviteKey
+      ) {
+        if (game.allowSpectators !== false) {
+          await store.pipeline([
+            ['HSET', presKey(id), playerId, JSON.stringify({ isHost: false, isSpectator: true, seenAt: now })],
+            ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
+          ]);
+          return res.status(200).json({
+            ok: false,
+            role: 'spectator',
+            seatTaken: true,
+            inviteRequired: true,
+            game: publicLobbyGameView(game),
+          });
+        }
+        return res.status(403).json({
+          ok: false,
+          inviteRequired: true,
+          error: 'This match is invite-only — ask the host for their invite link.',
+        });
+      }
+
       let seatTaken = false;
 
       if (!currentJoiner) {
@@ -620,7 +698,7 @@ export default async function handler(req, res) {
       } else if (currentJoiner !== playerId) {
         const prevMeta = presenceEntries.get(currentJoiner);
         const prevOffline = !prevMeta || now - (Number(prevMeta.seenAt) || 0) > SEAT_RECLAIM_OFFLINE_MS;
-        if (prevOffline) {
+        if (prevOffline && (!game.noPublicJoin || providedInviteKey === game.inviteKey)) {
           game.joiner_id = playerId;
           game.joiner = { username };
           game.players = { ...game.players, [joinerColor]: playerId };
@@ -631,14 +709,20 @@ export default async function handler(req, res) {
       }
 
       const commands = [
-        ['HSET', presKey(id), playerId, JSON.stringify({ isHost: false, seenAt: now })],
+        [
+          'HSET',
+          presKey(id),
+          playerId,
+          JSON.stringify({ isHost: false, isSpectator: seatTaken, seenAt: now }),
+        ],
         ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
       ];
       if (!seatTaken) {
-        commands.push(
-          ['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS],
-          ['ZREM', LOBBY_KEY, id],
-        );
+        commands.push(['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS]);
+        if (game.allowSpectators !== false) {
+          // Keep active ongoing games in the room index so visitors can watch them live!
+          commands.push(['ZADD', LOBBY_KEY, now, id]);
+        }
       }
       await store.pipeline(commands);
 
@@ -646,7 +730,7 @@ export default async function handler(req, res) {
         ok: !seatTaken,
         role: seatTaken ? 'spectator' : 'joiner',
         seatTaken,
-        game,
+        game: publicLobbyGameView(game),
       });
     }
 
@@ -670,22 +754,24 @@ export default async function handler(req, res) {
           'HSET',
           presKey(id),
           playerId,
-          JSON.stringify({ isHost: game.host_id === playerId, seenAt: now }),
+          JSON.stringify({ isHost: game.host_id === playerId, isSpectator: false, seenAt: now }),
         ],
         ['EXPIRE', presKey(id), PRESENCE_TTL_SECONDS],
       ];
       if (outcome.applied) {
-        commands.push(
-          ['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS],
-          ['ZREM', LOBBY_KEY, id],
-        );
+        commands.push(['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS]);
+        if (game.status === 'completed' || game.result) {
+          commands.push(['ZREM', LOBBY_KEY, id]);
+        } else if (game.allowSpectators !== false) {
+          commands.push(['ZADD', LOBBY_KEY, now, id]);
+        }
       }
       await store.pipeline(commands);
       return res.status(200).json({
         ok: true,
         applied: outcome.applied,
         reason: outcome.reason ?? null,
-        game,
+        game: publicLobbyGameView(game),
       });
     }
 
@@ -721,10 +807,12 @@ export default async function handler(req, res) {
       game.status = game.joiner_id ? 'active' : 'waiting';
       game.updated_at = new Date(now).toISOString();
 
-      await store.pipeline([
-        ['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS],
-      ]);
-      return res.status(200).json({ ok: true, game });
+      const commands = [['SET', gameKey(id), JSON.stringify(game), 'EX', GAME_TTL_SECONDS]];
+      if (game.allowSpectators !== false) {
+        commands.push(['ZADD', LOBBY_KEY, now, id]);
+      }
+      await store.pipeline(commands);
+      return res.status(200).json({ ok: true, game: publicLobbyGameView(game) });
     }
 
     return res.status(400).json({ ok: false, error: 'Unknown POST action.' });

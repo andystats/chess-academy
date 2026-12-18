@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Plus, Users, Loader2 } from 'lucide-react';
+import { Plus, Loader2, Lock, EyeOff } from 'lucide-react';
 import BackLink from '../components/ui/BackLink.jsx';
+import ChessSalonRoom from '../components/ChessSalonRoom.jsx';
 import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
 import SegmentedControl from '../components/ui/SegmentedControl.jsx';
 import { isRealtimeConfigured, supabase } from '../lib/supabase.js';
@@ -28,7 +29,7 @@ const COLOR_OPTIONS = [
   { value: 'black', label: 'Black' },
 ];
 
-const WAITING_SHELF_LIFE_MS = 60 * 60 * 1000; // open matches show for 1 hour
+const WAITING_SHELF_LIFE_MS = 60 * 60 * 1000; // salon tables show for 1 hour of activity
 const VERCEL_LOBBY_POLL_MS = 5000;
 
 function isMissingVariantEnum(error) {
@@ -51,6 +52,8 @@ export default function OnlineLobbyPage() {
   const [decaySettings, setDecaySettings] = useState(VARIANTS['duck-decay'].defaults);
   const [hostColor, setHostColor] = useState('white');
   const [displayName, setDisplayName] = useState(loadDisplayName);
+  const [noPublicJoin, setNoPublicJoin] = useState(false);
+  const [hideFromSalon, setHideFromSalon] = useState(false);
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(isVercelBackend ? true : isRealtimeConfigured);
   const [backendConfigured, setBackendConfigured] = useState(
@@ -64,7 +67,7 @@ export default function OnlineLobbyPage() {
     const res = await fetchVercelLobby();
     setBackendConfigured(res.configured);
     if (res.error && res.available) {
-      setError({ context: 'Could not load open matches', message: res.error });
+      setError({ context: 'Could not load salon tables', message: res.error });
     } else {
       setGames(res.games);
     }
@@ -106,13 +109,17 @@ export default function OnlineLobbyPage() {
     const { data, error: listError } = await supabase
       .from('games')
       .select('*, host:host_id(username, avatar_url)')
-      .eq('status', 'waiting')
+      .in('status', ['waiting', 'active'])
       .gte('created_at', new Date(Date.now() - WAITING_SHELF_LIFE_MS).toISOString())
       .order('created_at', { ascending: false });
 
     if (listError) {
       console.error('Lobby list error:', listError);
-      setError({ context: 'Could not load open matches', message: listError.message, hint: listError.hint });
+      setError({
+        context: 'Could not load salon tables',
+        message: listError.message,
+        hint: listError.hint,
+      });
     } else {
       setGames(data || []);
     }
@@ -163,7 +170,7 @@ export default function OnlineLobbyPage() {
     return nameError;
   };
 
-  const inviteParamsFor = (selectedVariant, selectedColor, options) => {
+  const inviteParamsFor = (selectedVariant, selectedColor, options, inviteKey = '') => {
     const params = new URLSearchParams({ v: selectedVariant, host: selectedColor[0] });
     if (selectedVariant === 'duck-decay') {
       params.set('decay', String(options.decayTurns));
@@ -172,6 +179,9 @@ export default function OnlineLobbyPage() {
         params.set('prime', '1');
         params.set('charges', String(options.charges));
       }
+    }
+    if (inviteKey) {
+      params.set('invite', inviteKey);
     }
     return params.toString();
   };
@@ -192,9 +202,20 @@ export default function OnlineLobbyPage() {
           variant,
           hostColor,
           variantOptions,
+          noPublicJoin,
+          allowSpectators: !hideFromSalon,
         });
-        saveHostConfig(created.id, { variant, hostColor, variantOptions });
-        navigate(`/play/${created.id}?${inviteParamsFor(variant, hostColor, variantOptions)}`);
+        saveHostConfig(created.id, {
+          variant,
+          hostColor,
+          variantOptions,
+          noPublicJoin: Boolean(created.noPublicJoin),
+          allowSpectators: created.allowSpectators !== false,
+          inviteKey: created.inviteKey || '',
+        });
+        navigate(
+          `/play/${created.id}?${inviteParamsFor(variant, hostColor, variantOptions, created.inviteKey)}`,
+        );
       } catch (err) {
         setError({
           context: 'Create match failed',
@@ -215,9 +236,14 @@ export default function OnlineLobbyPage() {
     const initialState = createVariantGame(variant, undefined, variantOptions).serialize();
     const openInviteOnlyGame = () => {
       const id = newGameId();
-      saveHostConfig(id, { variant, hostColor, variantOptions });
+      saveHostConfig(id, { variant, hostColor, variantOptions, noPublicJoin: true });
       navigate(`/play/${id}?${inviteParamsFor(variant, hostColor, variantOptions)}`);
     };
+
+    if (noPublicJoin || hideFromSalon) {
+      openInviteOnlyGame();
+      return;
+    }
 
     const { data, error: createError } = await supabase
       .from('games')
@@ -238,7 +264,11 @@ export default function OnlineLobbyPage() {
         return;
       }
       console.error('Create match error:', createError);
-      setError({ context: 'Create match failed', message: createError.message, hint: createError.hint });
+      setError({
+        context: 'Create match failed',
+        message: createError.message,
+        hint: createError.hint,
+      });
       setCreating(false);
     } else {
       saveHostConfig(data.id, { variant, hostColor, variantOptions });
@@ -259,18 +289,32 @@ export default function OnlineLobbyPage() {
           username: displayName.trim() || activeProfile?.name || 'Player',
         });
         if (!joined.found) {
-          setError({ context: 'Join match failed', message: 'That match is no longer open.' });
+          setError({ context: 'Join match failed', message: 'That table is no longer open.' });
+          loadVercelGames();
+          return;
+        }
+        if (joined.inviteRequired) {
+          setError({
+            context: 'Invite-only seat',
+            message: 'That player locked their opponent seat to an invite link — click Watch to spectate instead.',
+          });
           loadVercelGames();
           return;
         }
         if (joined.seatTaken) {
-          setError({ context: 'Join match failed', message: 'That seat was just taken. Pick another match.' });
+          setError({
+            context: 'Join match failed',
+            message: 'That seat was just taken. You can click Watch Live to spectate!',
+          });
           loadVercelGames();
           return;
         }
         navigate(`/play/${game.id}?v=${game.variant}&host=${game.host_color[0]}`);
       } catch (err) {
-        setError({ context: 'Join match failed', message: err?.message || 'Could not join match.' });
+        setError({
+          context: 'Join match failed',
+          message: err?.message || 'Could not join match.',
+        });
       }
       return;
     }
@@ -295,7 +339,10 @@ export default function OnlineLobbyPage() {
       console.error('Join match error:', joinError);
       setError({ context: 'Join match failed', message: joinError.message, hint: joinError.hint });
     } else if (!data?.length) {
-      setError({ context: 'Join match failed', message: 'That seat was just taken. Pick another match.' });
+      setError({
+        context: 'Join match failed',
+        message: 'That seat was just taken. Pick another table.',
+      });
       fetchSupabaseGames();
     } else {
       navigate(`/play/${game.id}?v=${game.variant}&host=${game.host_color[0]}`);
@@ -325,37 +372,51 @@ export default function OnlineLobbyPage() {
 
     if (cancelError) {
       console.error('Cancel match error:', cancelError);
-      setError({ context: 'Cancel failed', message: cancelError.message, hint: cancelError.hint });
+      setError({
+        context: 'Cancel failed',
+        message: cancelError.message,
+        hint: cancelError.hint,
+      });
     } else {
       fetchSupabaseGames();
     }
   };
 
+  const focusHostForm = () => {
+    const input = document.getElementById('lobby-display-name');
+    if (input) {
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input.focus();
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-[#faf7f0]">
       <BackLink to="/arena" label="Practice Arena" />
 
-      <section className="mx-auto max-w-5xl px-4 py-16">
-        <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
+      <section className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl text-left">
-            <div className="inline-flex items-center gap-2 rounded-full bg-brand-100 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-brand-700 ring-1 ring-inset ring-brand-700/10">
-              <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-600" />
-              Live Matchmaking
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#191918]/20 bg-[#f3ede2] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#191918]">
+              <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3b7a57]" />
+              Live Chess Salon
             </div>
-            <h1 className="mt-4 font-display text-5xl font-bold uppercase tracking-tight text-foreground sm:text-6xl">
-              Online <span className="text-brand-600">Arena</span>
+            <h1 className="mt-4 font-display text-4xl font-bold uppercase tracking-tight text-[#191918] sm:text-6xl">
+              Online <span className="text-brand-600">Salon</span>
             </h1>
-            <p className="mt-4 text-base leading-7 text-gray-600">
-              Battle friends over a direct invite link or join an open match in the lobby — supporting
-              Standard Chess, Duck Chess, and Duck Decay.
+            <p className="mt-3 text-base leading-7 text-[#5c5346]">
+              Take an open chair against a human player, spectate ongoing matches live, or pull up a
+              seat across from the Grandmaster Coach or Stockfish Robot anytime.
             </p>
           </div>
         </div>
 
         {loading ? (
-          <div className="mt-32 flex flex-col items-center justify-center gap-6 text-gray-400">
+          <div className="mt-32 flex flex-col items-center justify-center gap-6 text-[#7a6f5d]">
             <Loader2 className="animate-spin" size={40} />
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.3em]">Entering Lobby Room…</p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.3em]">
+              Entering Chess Salon…
+            </p>
           </div>
         ) : !backendConfigured ? (
           <div className="mt-12">
@@ -364,7 +425,7 @@ export default function OnlineLobbyPage() {
         ) : (
           <>
             {error && (
-              <div className="mt-10 rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-left">
+              <div className="mt-8 rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-left">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-red-600">
                   {error.context}
                 </p>
@@ -372,93 +433,36 @@ export default function OnlineLobbyPage() {
                 {error.hint && <p className="mt-1 text-sm text-red-600/80">{error.hint}</p>}
               </div>
             )}
-            <div className="mt-16 grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start">
-              {/* Game List */}
+
+            <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
+              {/* Illustrated Chess Salon Floorplan */}
               <div className="lg:col-span-8">
-                <div className="mb-8 flex items-center justify-between border-b-2 border-gray-200 pb-4">
-                  <h2 className="flex items-center gap-3 font-display text-2xl font-bold uppercase tracking-tight">
-                    <Users className="text-brand-600" size={24} />
-                    Open Matches
-                  </h2>
-                  <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                    {games.length} available
-                  </div>
-                </div>
-
-                {games.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 bg-white/50 p-16 text-center shadow-inner">
-                    <div className="mb-4 rounded-full bg-gray-100 p-4">
-                      <Plus className="text-gray-300" size={32} />
-                    </div>
-                    <p className="font-display text-lg font-bold uppercase tracking-tight text-gray-400">No open games</p>
-                    <p className="mt-1 text-sm text-gray-500">Create a match on the right and share the invite link with a friend!</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {games.map((game) => (
-                      <div
-                        key={game.id}
-                        className="group flex flex-col justify-between rounded-2xl border-2 border-gray-200 bg-white p-5 transition-all hover:-translate-y-1 hover:border-brand-600 hover:shadow-xl hover:shadow-brand-900/5"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-3xl transition-transform group-hover:scale-110">
-                            {VARIANTS[game.variant]?.icon ?? '♔'}
-                          </div>
-                          <div className="text-right">
-                            <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                              {VARIANTS[game.variant]?.pickerLabel ?? game.variant}
-                            </p>
-                            <div className="mt-1 flex items-center justify-end gap-1.5">
-                              <div className={`h-2 w-2 rounded-full ${game.host_color === 'white' ? 'border border-gray-300 bg-white' : 'bg-gray-900'}`} />
-                              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{game.host_color}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-6 border-t border-gray-100 pt-5">
-                          <p className="text-xs text-gray-500">Host</p>
-                          <p className="truncate font-display text-lg font-bold uppercase tracking-tight text-foreground">
-                            {game.host?.username || 'Anonymous'}
-                          </p>
-                        </div>
-
-                        {game.host_id === user?.id ? (
-                          <button
-                            type="button"
-                            onClick={() => cancelGame(game)}
-                            className="mt-6 w-full rounded-xl border-2 border-red-200 py-2.5 text-sm font-bold uppercase tracking-widest text-red-600 transition-colors hover:bg-red-50"
-                          >
-                            Cancel Match
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => joinGame(game)}
-                            className="tao-btn-primary mt-6 w-full justify-center py-2.5 text-sm"
-                          >
-                            Join Match
-                            <ArrowRight className="ml-2" size={16} />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <ChessSalonRoom
+                  games={games}
+                  currentUserId={user?.id}
+                  onJoin={joinGame}
+                  onCancel={cancelGame}
+                  onFocusHostForm={focusHostForm}
+                />
               </div>
 
-              {/* Create Panel */}
+              {/* Host Table Form */}
               <div id="create-game-form" className="lg:col-span-4">
-                <div className="sticky top-8 overflow-hidden rounded-3xl border-2 border-gray-900 bg-gray-900 p-1 shadow-2xl">
-                  <div className="rounded-[22px] bg-white p-6 sm:p-8">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-tight text-gray-900">
-                      Host Match
+                <div className="sticky top-8 overflow-hidden rounded-[28px] border-2 border-[#191918] bg-[#191918] p-1 shadow-[6px_6px_0px_#191918]">
+                  <div className="rounded-[23px] bg-[#fbf8f2] p-6 sm:p-7">
+                    <h2 className="font-display text-2xl font-bold uppercase tracking-tight text-[#191918]">
+                      Host a Table
                     </h2>
-                    <p className="mt-2 text-sm text-gray-500">Configure your rules and invite a challenger.</p>
+                    <p className="mt-1.5 text-sm text-[#5c5346]">
+                      Set your board rules and choose whether visitors can join or watch.
+                    </p>
 
-                    <div className="mt-10 flex flex-col gap-8 text-left">
+                    <div className="mt-8 flex flex-col gap-7 text-left">
                       <div>
-                        <label htmlFor="lobby-display-name" className="mb-3 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                        <label
+                          htmlFor="lobby-display-name"
+                          className="mb-2.5 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#7a6f5d]"
+                        >
                           Playing As
                         </label>
                         <input
@@ -469,17 +473,17 @@ export default function OnlineLobbyPage() {
                           placeholder="Player"
                           onChange={(event) => setDisplayName(event.target.value)}
                           onBlur={() => saveDisplayName(displayName.trim())}
-                          className="w-full rounded-xl border-2 border-gray-200 px-4 py-3 font-display text-sm font-bold uppercase tracking-tight text-foreground placeholder:text-gray-300 focus:border-brand-600 focus:outline-none"
+                          className="w-full rounded-xl border-2 border-[#d6cbb9] bg-white px-4 py-3 font-display text-sm font-bold uppercase tracking-tight text-[#191918] placeholder:text-gray-300 focus:border-brand-600 focus:outline-none"
                         />
-                        <p className="mt-2 text-[11px] leading-4 text-gray-400">
-                          Shown to opponents when you host or join. No account needed.
+                        <p className="mt-1.5 text-[11px] leading-4 text-[#7a6f5d]">
+                          Shown at your table in the salon. No account needed.
                         </p>
                       </div>
 
                       <div>
-                        <label className="mb-3 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                        <span className="mb-2.5 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#7a6f5d]">
                           Select Variant
-                        </label>
+                        </span>
                         <SegmentedControl
                           options={VARIANT_OPTIONS}
                           value={variant}
@@ -501,7 +505,12 @@ export default function OnlineLobbyPage() {
                                 min="1"
                                 max="9"
                                 value={decaySettings.decayTurns}
-                                onChange={(event) => setDecaySettings((current) => ({ ...current, decayTurns: clampDecaySetting(event.target.value) }))}
+                                onChange={(event) =>
+                                  setDecaySettings((current) => ({
+                                    ...current,
+                                    decayTurns: clampDecaySetting(event.target.value),
+                                  }))
+                                }
                                 className="w-full rounded-lg border-2 border-amber-300 bg-white px-3 py-2 font-display text-lg font-bold text-gray-900 focus:border-amber-500 focus:outline-none"
                               />
                             </label>
@@ -514,7 +523,12 @@ export default function OnlineLobbyPage() {
                                 min="1"
                                 max="9"
                                 value={decaySettings.breakHits}
-                                onChange={(event) => setDecaySettings((current) => ({ ...current, breakHits: clampDecaySetting(event.target.value) }))}
+                                onChange={(event) =>
+                                  setDecaySettings((current) => ({
+                                    ...current,
+                                    breakHits: clampDecaySetting(event.target.value),
+                                  }))
+                                }
                                 className="w-full rounded-lg border-2 border-amber-300 bg-white px-3 py-2 font-display text-lg font-bold text-gray-900 focus:border-amber-500 focus:outline-none"
                               />
                             </label>
@@ -527,7 +541,12 @@ export default function OnlineLobbyPage() {
                             <input
                               type="checkbox"
                               checked={decaySettings.prime}
-                              onChange={(event) => setDecaySettings((current) => ({ ...current, prime: event.target.checked }))}
+                              onChange={(event) =>
+                                setDecaySettings((current) => ({
+                                  ...current,
+                                  prime: event.target.checked,
+                                }))
+                              }
                               className="h-5 w-5 rounded border-2 border-amber-300 accent-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                             />
                           </label>
@@ -541,7 +560,12 @@ export default function OnlineLobbyPage() {
                                 min="1"
                                 max="9"
                                 value={decaySettings.charges}
-                                onChange={(event) => setDecaySettings((current) => ({ ...current, charges: clampDecaySetting(event.target.value) }))}
+                                onChange={(event) =>
+                                  setDecaySettings((current) => ({
+                                    ...current,
+                                    charges: clampDecaySetting(event.target.value),
+                                  }))
+                                }
                                 className="w-full rounded-lg border-2 border-amber-300 bg-white px-3 py-2 font-display text-lg font-bold text-gray-900 focus:border-amber-500 focus:outline-none"
                               />
                             </label>
@@ -550,26 +574,95 @@ export default function OnlineLobbyPage() {
                       )}
 
                       <div>
-                        <label className="mb-3 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                        <span className="mb-2.5 block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#7a6f5d]">
                           Play Side
-                        </label>
-                        <SegmentedControl options={COLOR_OPTIONS} value={hostColor} onChange={setHostColor} buttonClassName="flex-1" />
+                        </span>
+                        <SegmentedControl
+                          options={COLOR_OPTIONS}
+                          value={hostColor}
+                          onChange={setHostColor}
+                          buttonClassName="flex-1"
+                        />
                       </div>
+
+                      {/* Table Privacy Opt-Outs */}
+                      <fieldset className="rounded-2xl border-2 border-[#e2d8c7] bg-[#f6f1e7] p-4">
+                        <legend className="px-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#7a6f5d]">
+                          Table Privacy (Opt-Out)
+                        </legend>
+
+                        <div className="space-y-3.5">
+                          <label
+                            htmlFor="opt-out-public-join"
+                            className="flex cursor-pointer items-start gap-3"
+                          >
+                            <input
+                              id="opt-out-public-join"
+                              type="checkbox"
+                              checked={noPublicJoin}
+                              onChange={(event) => setNoPublicJoin(event.target.checked)}
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-2 border-[#191918] accent-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                            />
+                            <span className="text-xs leading-4 text-[#191918]">
+                              <span className="inline-flex items-center gap-1 font-display font-bold uppercase tracking-tight">
+                                <Lock size={11} className="text-[#8c3b20]" />
+                                Opt out of public joining
+                              </span>
+                              <span className="mt-0.5 block text-[11px] text-[#6b6255]">
+                                Reserve the opponent seat for your invite link only.
+                              </span>
+                            </span>
+                          </label>
+
+                          <label
+                            htmlFor="opt-out-spectators"
+                            className="flex cursor-pointer items-start gap-3 border-t border-[#ded3c0] pt-3"
+                          >
+                            <input
+                              id="opt-out-spectators"
+                              type="checkbox"
+                              checked={hideFromSalon}
+                              onChange={(event) => setHideFromSalon(event.target.checked)}
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-2 border-[#191918] accent-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                            />
+                            <span className="text-xs leading-4 text-[#191918]">
+                              <span className="inline-flex items-center gap-1 font-display font-bold uppercase tracking-tight">
+                                <EyeOff size={11} className="text-[#5c5346]" />
+                                Hide table from spectators
+                              </span>
+                              <span className="mt-0.5 block text-[11px] text-[#6b6255]">
+                                Keep this match off the salon floorplan completely.
+                              </span>
+                            </span>
+                          </label>
+                        </div>
+                      </fieldset>
 
                       <button
                         type="button"
                         onClick={createGame}
                         disabled={creating || !user}
-                        className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-gray-900 px-6 py-4 font-display text-sm font-bold uppercase tracking-widest text-white transition-all hover:bg-brand-600 disabled:opacity-50"
+                        className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl border-2 border-[#191918] bg-[#191918] px-6 py-4 font-display text-sm font-bold uppercase tracking-widest text-white transition-all hover:bg-brand-600 disabled:opacity-50"
                       >
-                        {creating ? <Loader2 className="animate-spin" size={20} /> : <Plus size={20} className="transition-transform group-hover:rotate-90" />}
-                        <span>{creating ? 'Preparing Board…' : 'Create Match'}</span>
+                        {creating ? (
+                          <Loader2 className="animate-spin" size={20} />
+                        ) : (
+                          <Plus
+                            size={20}
+                            className="transition-transform group-hover:rotate-90"
+                          />
+                        )}
+                        <span>{creating ? 'Preparing Table…' : 'Open Table'}</span>
                       </button>
                     </div>
 
-                    <div className="mt-8 rounded-xl bg-gray-50 p-4">
-                      <p className="text-center text-[10px] font-bold uppercase leading-5 tracking-wider text-gray-400">
-                        Public matches are visible to players in the lobby for 1 hour.
+                    <div className="mt-6 rounded-xl bg-[#f3ede2] p-3.5">
+                      <p className="text-center text-[10px] font-bold uppercase leading-5 tracking-wider text-[#7a6f5d]">
+                        {hideFromSalon
+                          ? 'Unlisted board — share your invite link after opening.'
+                          : noPublicJoin
+                            ? 'Seat locked to your invite link · Spectators welcome in salon.'
+                            : 'Table visible in the salon for challengers & spectators.'}
                       </p>
                     </div>
                   </div>

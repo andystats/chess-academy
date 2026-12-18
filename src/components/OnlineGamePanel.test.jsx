@@ -67,6 +67,26 @@ describe('OnlineGamePanel', () => {
     render(<OnlineGamePanel game={fakeGame({ result: { winner: 'black', reason: 'Resigned' } })} />);
     expect(screen.getByText('Black won (Resigned)')).toBeTruthy();
   });
+
+  it('renders clean read-only spectator status and hides player-only Resign/New game buttons', () => {
+    render(
+      <OnlineGamePanel
+        game={fakeGame({
+          isSpectator: true,
+          isHost: false,
+          spectatorCount: 2,
+          playersMeta: { white: 'Nimzo', black: 'Capablanca', status: 'active' },
+        })}
+      />,
+    );
+    expect(screen.getByText('White to move')).toBeTruthy();
+    expect(screen.getByText('Spectating live match')).toBeTruthy();
+    expect(screen.getByText('2 watching')).toBeTruthy();
+    expect(screen.getByText('Nimzo')).toBeTruthy();
+    expect(screen.getByText('Capablanca')).toBeTruthy();
+    expect(screen.queryByText('Resign')).toBeNull();
+    expect(screen.queryByText('New game')).toBeNull();
+  });
 });
 
 describe('OnlineGamePanel — Duck Prime', () => {

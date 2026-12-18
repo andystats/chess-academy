@@ -98,12 +98,15 @@ describe('api/online Vercel multiplayer serverless function', () => {
     expect(joined.status).toBe(200);
     expect(joined.data).toMatchObject({ ok: true, role: 'joiner', seatTaken: false });
 
-    // Open lobby no longer lists claimed match
+    // Ongoing active match stays visible in the salon lobby so visitors can watch live
     const lobbyAfter = await callApi({
       method: 'GET',
       url: '/api/online?action=lobby',
     });
-    expect(lobbyAfter.data.games.map((g) => g.id)).not.toContain(gameId);
+    const activeInLobby = lobbyAfter.data.games.find((g) => g.id === gameId);
+    expect(activeInLobby).toBeTruthy();
+    expect(activeInLobby.status).toBe('active');
+    expect(activeInLobby.joiner).toEqual({ username: 'Capablanca' });
 
     // 4. Out-of-turn move by Black is rejected without mutating seq
     const wrongTurn = await callApi({
@@ -167,12 +170,18 @@ describe('api/online Vercel multiplayer serverless function', () => {
     expect(statePoll.data.activePlayerIds).toContain('host_tab_1');
     expect(statePoll.data.activePlayerIds).toContain('friend_tab_2');
 
-    // 8. Resign & Host New Game epoch reset
+    // 8. Resign removes finished game from salon; Host New Game re-lists it
     const resigned = await callApi({
       method: 'POST',
       body: { action: 'resign', gameId, playerId: 'friend_tab_2' },
     });
     expect(resigned.data.game.result).toEqual({ winner: 'white', reason: 'Resigned' });
+
+    const lobbyAfterResign = await callApi({
+      method: 'GET',
+      url: '/api/online?action=lobby',
+    });
+    expect(lobbyAfterResign.data.games.map((g) => g.id)).not.toContain(gameId);
 
     const restarted = await callApi({
       method: 'POST',
@@ -181,6 +190,97 @@ describe('api/online Vercel multiplayer serverless function', () => {
     expect(restarted.data.game.result).toBeNull();
     expect(restarted.data.game.seq).toBe(1);
     expect(restarted.data.game.epoch).toBeGreaterThan(created.data.game.epoch);
+  });
+
+  it('supports invite-only join opt-out, spectator count tracking, and private hidden tables', async () => {
+    // 1. Host creates a match opting out of public joining, while still allowing salon spectators
+    const created = await callApi({
+      method: 'POST',
+      body: {
+        action: 'create',
+        playerId: 'host_invite',
+        username: 'Botvinnik',
+        variant: 'standard',
+        hostColor: 'white',
+        noPublicJoin: true,
+        allowSpectators: true,
+      },
+    });
+    expect(created.status).toBe(200);
+    const { id: gameId, inviteKey } = created.data.game;
+    expect(inviteKey).toBeTruthy();
+
+    // Salon listing shows the table as noPublicJoin without leaking inviteKey
+    const lobby = await callApi({ method: 'GET', url: '/api/online?action=lobby' });
+    const listed = lobby.data.games.find((g) => g.id === gameId);
+    expect(listed).toBeTruthy();
+    expect(listed.noPublicJoin).toBe(true);
+    expect(listed.inviteKey).toBeUndefined();
+
+    // Stranger attempting to join without inviteKey is downgraded to spectator
+    const strangerJoin = await callApi({
+      method: 'POST',
+      body: {
+        action: 'join',
+        gameId,
+        playerId: 'random_visitor',
+        username: 'Visitor',
+      },
+    });
+    expect(strangerJoin.status).toBe(200);
+    expect(strangerJoin.data).toMatchObject({
+      ok: false,
+      role: 'spectator',
+      seatTaken: true,
+      inviteRequired: true,
+    });
+
+    // Spectator watch poll increments spectatorCount (random_visitor + watcher_1 = 2) without counting as player peers
+    const watchPoll = await callApi({
+      method: 'GET',
+      url: `/api/online?action=state&gameId=${gameId}&playerId=watcher_1&isHost=0&watch=1`,
+    });
+    expect(watchPoll.status).toBe(200);
+    expect(watchPoll.data.spectatorCount).toBe(2);
+    expect(watchPoll.data.activePlayerIds).toEqual(['host_invite']);
+
+    // Invited friend with inviteKey claims the seat cleanly
+    const invitedJoin = await callApi({
+      method: 'POST',
+      body: {
+        action: 'join',
+        gameId,
+        playerId: 'invited_friend',
+        username: 'Tal',
+        inviteKey,
+      },
+    });
+    expect(invitedJoin.status).toBe(200);
+    expect(invitedJoin.data).toMatchObject({ ok: true, role: 'joiner', seatTaken: false });
+
+    // 2. Host opting out of spectators (allowSpectators: false) hides table from salon & blocks watch=1
+    const privateCreated = await callApi({
+      method: 'POST',
+      body: {
+        action: 'create',
+        playerId: 'private_host',
+        username: 'Fischer',
+        variant: 'standard',
+        hostColor: 'black',
+        noPublicJoin: true,
+        allowSpectators: false,
+      },
+    });
+    const privateId = privateCreated.data.game.id;
+
+    const lobbyAfterPrivate = await callApi({ method: 'GET', url: '/api/online?action=lobby' });
+    expect(lobbyAfterPrivate.data.games.map((g) => g.id)).not.toContain(privateId);
+
+    const blockedWatch = await callApi({
+      method: 'GET',
+      url: `/api/online?action=state&gameId=${privateId}&playerId=watcher_1&watch=1`,
+    });
+    expect(blockedWatch.status).toBe(403);
   });
 
   it('enforces atomic piece + duck placement turns for Duck Chess variants', async () => {
