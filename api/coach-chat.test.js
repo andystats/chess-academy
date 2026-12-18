@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from './coach-chat.js';
 
 function mockRes() {
@@ -25,6 +25,13 @@ function mockRes() {
 
 describe('api/coach-chat Vercel AI Coach serverless function', () => {
   const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;

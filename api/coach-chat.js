@@ -11,6 +11,8 @@ CRITICAL RULES:
 4. Keep responses concise (2 to 4 short paragraphs or bullet points), clear, and directly actionable for the player.
 5. When Coaching Mode is "Guided Play", warn about threats, explain what to think about, and discuss strategic plans WITHOUT naming the exact top move unless the user explicitly asks "what is the best move?".`;
 
+const RATE_LIMIT_PER_HOUR = 30;
+
 function parseJsonBody(body) {
   if (!body) return {};
   if (typeof body === 'object') return body;
@@ -22,6 +24,45 @@ function parseJsonBody(body) {
     }
   }
   return {};
+}
+
+function clientIpFrom(req) {
+  const xff = req?.headers?.['x-forwarded-for'];
+  const raw = Array.isArray(xff) ? xff[0] : typeof xff === 'string' ? xff.split(',')[0] : '';
+  const clean = (raw || req?.headers?.['x-real-ip'] || 'anon').trim().slice(0, 64);
+  return clean.replace(/[^a-zA-Z0-9.:_-]/g, '_') || 'anon';
+}
+
+async function checkHourlyRateLimit(req) {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  if (!url || !token) return { allowed: true };
+
+  try {
+    const ip = clientIpFrom(req);
+    const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
+    const key = `chess:rl:coach:${hourBucket}:${ip}`;
+    const response = await fetch(`${url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify([
+        ['INCR', key],
+        ['EXPIRE', key, 3700],
+      ]),
+    });
+    if (!response.ok) return { allowed: true };
+    const results = await response.json();
+    const count = Number(results?.[0]?.result) || 0;
+    return { allowed: count <= RATE_LIMIT_PER_HOUR, count };
+  } catch {
+    // Fail open if Redis has a transient hiccup so legitimate coaching isn't broken
+    return { allowed: true };
+  }
 }
 
 export default async function handler(req, res) {
@@ -60,6 +101,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Missing question.' });
     }
 
+    const rate = await checkHourlyRateLimit(req);
+    if (!rate.allowed) {
+      return res.status(429).json({
+        error: `Hourly Cloud Coach limit (${RATE_LIMIT_PER_HOUR} questions/hour) reached—falling back to Built-in Coach.`,
+      });
+    }
+
     const safeBrief =
       typeof structuredBrief === 'string' ? structuredBrief.slice(0, 12000) : 'No board brief.';
     const userPrompt = `Verified Position & Engine Brief:\n${safeBrief}\n\nPlayer question: ${question.trim().slice(0, 600)}`;
@@ -77,6 +125,7 @@ export default async function handler(req, res) {
             envModel,
             clientModel,
             'claude-sonnet-4-5',
+            'claude-haiku-4-5',
             'claude-sonnet-5-5',
             'claude-haiku-5-5',
           ].filter(Boolean),

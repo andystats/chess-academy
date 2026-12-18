@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, Cpu, KeyRound, Loader2, MessageCircle, Send, Settings2, Sparkles } from 'lucide-react';
+import { isRealtimeConfigured } from '../lib/supabase.js';
 import {
   LLM_PROVIDERS,
   analyzeHypotheticalMoves,
@@ -10,6 +11,12 @@ import {
   saveLlmSettings,
   synthesizeDeterministicCoachReply,
 } from '../coach/index.js';
+
+function isLocalDevBrowser() {
+  if (typeof window === 'undefined' || !window.location?.hostname) return true;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
 
 const STARTER_TOPICS = [
   { cardId: 'prophylaxis', label: 'What does my opponent want?' },
@@ -161,8 +168,19 @@ export default function NimzoCoach({
 
   const prompts = useMemo(() => topicPrompts(seedCardId, brief), [seedCardId, brief]);
   const portraitUrl = `${import.meta.env.BASE_URL}nimzowitsch-ghost.webp`;
+  const visibleProviders = useMemo(() => {
+    const localDev = isLocalDevBrowser();
+    return LLM_PROVIDERS.filter((p) => {
+      // Never ask public visitors on the deployed site to upload/paste personal API keys
+      if (!localDev && p.requiresKey) return false;
+      if (p.id === 'supabase-edge' && !isRealtimeConfigured) return false;
+      return true;
+    });
+  }, []);
   const activeProvider =
-    LLM_PROVIDERS.find((p) => p.id === llmSettings.provider) ?? LLM_PROVIDERS[0];
+    visibleProviders.find((p) => p.id === llmSettings.provider) ??
+    LLM_PROVIDERS.find((p) => p.id === llmSettings.provider) ??
+    visibleProviders[0];
 
   const updateSettings = (patch) => {
     setLlmSettings((prev) => {
@@ -330,7 +348,7 @@ export default function NimzoCoach({
             <span>Companion Model Settings</span>
           </div>
           <p className="mt-1 text-xs leading-5 text-gray-600">
-            Choose Built-in, Hosted Cloud Coach (Vercel /api/coach-chat), Local Ollama, or BYOK.
+            Choose Hosted Cloud Coach (Claude AI), Built-in Instant Coach, or Local Ollama.
           </p>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
             <div>
@@ -343,7 +361,7 @@ export default function NimzoCoach({
                 onChange={(e) => updateSettings({ provider: e.target.value })}
                 className="mt-1 min-h-9 w-full border border-gray-400 bg-white px-2.5 text-xs font-semibold"
               >
-                {LLM_PROVIDERS.map((p) => (
+                {visibleProviders.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
                   </option>
