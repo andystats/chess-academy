@@ -19,9 +19,10 @@ describe('ChessSalonRoom', () => {
 
     // Room key entries use the exact same hand-drawn character & chair glyphs as the tables
     const keyRegion = screen.getByLabelText(/Room key for players available in the salon/i);
-    expect(keyRegion.textContent).toContain('Coach');
+    expect(keyRegion.textContent).toContain('Coach (AI + Book)');
     expect(keyRegion.textContent).toContain('AI Robot');
     expect(keyRegion.textContent).toContain('Human');
+    expect(screen.getByText('01 / AI + BOOK')).toBeInTheDocument();
     const pathSignature = (el) =>
       [...el.querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|');
     expect(pathSignature(keyRegion.querySelector('[data-salon-glyph="coach"]'))).toBe(

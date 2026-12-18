@@ -6,7 +6,6 @@ import { useEngineGame } from '../engine/useEngineGame.js';
 import { START_FEN } from '../lesson/moves.js';
 import EngineGameView from '../components/EngineGameView.jsx';
 import EnginePanel from '../components/EnginePanel.jsx';
-import BackLink from '../components/ui/BackLink.jsx';
 import SegmentedControl from '../components/ui/SegmentedControl.jsx';
 
 const SIDE_OPTIONS = [
@@ -30,7 +29,6 @@ export default function FreePlayPage() {
 
   return (
     <div>
-      <BackLink to="/arena" label="Practice Arena" />
       <EngineGameView
         game={game}
         panel={

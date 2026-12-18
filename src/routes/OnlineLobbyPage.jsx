@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Loader2, Lock, EyeOff } from 'lucide-react';
-import BackLink from '../components/ui/BackLink.jsx';
 import ChessSalonRoom from '../components/ChessSalonRoom.jsx';
 import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
 import SegmentedControl from '../components/ui/SegmentedControl.jsx';
@@ -212,23 +211,13 @@ export default function OnlineLobbyPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      <BackLink to="/arena" label="Practice Arena" />
-
-      <section className="mx-auto max-w-6xl px-4 py-8 md:py-10">
-        <div className="max-w-2xl text-left">
-          <p className="font-mono text-xs font-bold uppercase tracking-wide text-brand-600">
-            Online multiplayer & live spectating
-          </p>
-          <h1 className="mt-2 font-display text-4xl font-extrabold uppercase tracking-tight text-foreground sm:text-5xl">
-            Chess{' '}
-            <span className="font-book italic font-semibold normal-case tracking-normal text-brand-500">
-              Salon
-            </span>
+      <section className="mx-auto max-w-6xl px-4 py-6 md:py-8">
+        <div className="flex flex-col gap-1 border-b-3 border-foreground pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+          <h1 className="font-display text-3xl font-extrabold uppercase tracking-tight text-foreground sm:text-4xl">
+            Chess Salon
           </h1>
-          <div className="gradient-divider mt-4 w-20" />
-          <p className="mt-4 text-base leading-7 text-gray-600">
-            Join an open chair, watch ongoing boards live, or sit down with the Coach or Stockfish
-            Robot anytime.
+          <p className="text-xs text-gray-500 sm:text-sm">
+            Join an open chair, watch live boards, or play the Coach or Stockfish Robot.
           </p>
         </div>
 
@@ -255,7 +244,7 @@ export default function OnlineLobbyPage() {
               </div>
             )}
 
-            <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
               {/* Illustrated White Chess Salon Floorplan */}
               <div className="lg:col-span-8">
                 <ChessSalonRoom

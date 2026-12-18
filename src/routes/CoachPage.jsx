@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   BrainCircuit,
@@ -827,22 +826,18 @@ export default function CoachPage() {
   };
 
   return (
-    <div className="paper-texture min-h-[calc(100dvh-3.75rem)] border-t border-gray-200 bg-[#fbfaf4]">
+    <div className="min-h-[calc(100dvh-3.5rem)] bg-white">
       {/* Compact Top Control Bar — Fixed height on desktop so nothing shifts */}
-      <div className="border-b border-gray-300 bg-white">
+      <div className="border-b-2 border-foreground bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-          {/* Left: Back link, Title & Scenario Selector */}
+          {/* Left: Title & Scenario Selector */}
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <Link
-              to="/"
-              className="inline-flex min-h-8 items-center gap-1.5 font-mono text-xs font-bold uppercase text-gray-600 hover:text-brand-600"
-            >
-              <ArrowLeft size={14} aria-hidden="true" /> Arena
-            </Link>
-            <span className="text-gray-300" aria-hidden="true">|</span>
             <h1 className="font-display text-xl font-extrabold uppercase tracking-tight text-foreground">
-              Live Chess <span className="text-brand-500">Coach</span>
+              Live Chess Coach
             </h1>
+            <span className="border border-foreground px-1.5 py-0.5 font-mono text-[0.62rem] font-bold uppercase tracking-wider text-gray-700">
+              AI + Books
+            </span>
 
             <div className="flex min-w-0 items-center gap-2">
               <label htmlFor="coach-preset-select" className="sr-only">
