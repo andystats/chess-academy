@@ -330,7 +330,7 @@ export default function NimzoCoach({
             <span>Companion Model Settings</span>
           </div>
           <p className="mt-1 text-xs leading-5 text-gray-600">
-            Choose Built-in, Local Ollama, or Hosted Cloud Coach (Supabase Edge Function).
+            Choose Built-in, Hosted Cloud Coach (Vercel /api/coach-chat), Local Ollama, or BYOK.
           </p>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
             <div>

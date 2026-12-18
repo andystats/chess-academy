@@ -110,8 +110,9 @@ export default function OnlineGamePanel({ game }) {
       <div className="flex-1 space-y-6 overflow-y-auto pr-1">
         {!game.result && status === 'connected' && game.connection.synced && !game.connection.peerPresent && (
           <p className="text-xs leading-5 text-gray-500">
-            Your opponent isn&rsquo;t connected right now. Keep this tab open — the game resumes the
-            moment they return — or re-send them the invite link above.
+            {game.serverAuthoritative
+              ? 'Your opponent isn’t active right now — turns are saved on the server so you can play your move anytime, or share the invite link above.'
+              : 'Your opponent isn’t connected right now. Keep this tab open — the game resumes the moment they return — or re-send them the invite link above.'}
           </p>
         )}
         <CapturedPieces captured={game.captured} />

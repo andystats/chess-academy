@@ -761,6 +761,133 @@ function cpEquivalent(line) {
 }
 
 /**
+ * Produce a learner-relative position evaluation summary (score label, tug-of-war meter scale, and
+ * plain-English coaching verdict) so the player always sees how their position stands right now.
+ */
+export function summarizePositionEvaluation({ analysis = null, learnerSide = null, fen = null } = {}) {
+  let resolvedSide = learnerSide;
+  if (resolvedSide !== 'white' && resolvedSide !== 'black') {
+    if (analysis?.learnerSide === 'white' || analysis?.learnerSide === 'black') {
+      resolvedSide = analysis.learnerSide;
+    } else if (fen) {
+      try {
+        resolvedSide = new Chess(fen).turn() === 'b' ? 'black' : 'white';
+      } catch {
+        resolvedSide = 'white';
+      }
+    } else {
+      resolvedSide = 'white';
+    }
+  }
+
+  const perspectiveLabel = resolvedSide === 'black' ? 'Black' : 'White';
+  const latestSnapshot = analysis?.depthSnapshots?.at?.(-1) ?? null;
+  const topLine = latestSnapshot?.lines?.[0] ?? null;
+  const analysisMatchesSide = !analysis?.learnerSide || analysis.learnerSide === resolvedSide;
+  const sign = analysisMatchesSide ? 1 : -1;
+
+  if (topLine && Number.isFinite(topLine.mate)) {
+    const mate = topLine.mate * sign;
+    const distance = Math.abs(Math.trunc(mate));
+    const forLearner = mate > 0;
+    return {
+      hasScore: true,
+      scoreLabel: forLearner ? `M${distance}` : `-M${distance}`,
+      pawns: null,
+      mate,
+      scale: forLearner ? 1 : -1,
+      headline: forLearner ? `Forced mate in ${distance}` : `Mate threat in ${distance}`,
+      detail: forLearner
+        ? 'Look for forcing checks and mating nets to finish accurately.'
+        : 'Urgent danger — look for the defensive move that stops checkmate.',
+      tone: forLearner ? 'positive' : 'danger',
+      perspectiveLabel,
+    };
+  }
+
+  let pawns = null;
+  if (topLine && Number.isFinite(topLine.score)) {
+    pawns = (topLine.score * sign) / 100;
+  } else if (Number.isFinite(analysis?.staticEvaluation?.total?.finalAdvantage)) {
+    const staticSign = analysis.staticEvaluation.perspective === resolvedSide ? 1 : -1;
+    pawns = analysis.staticEvaluation.total.finalAdvantage * staticSign;
+  }
+
+  if (pawns == null) {
+    return {
+      hasScore: false,
+      scoreLabel: '…',
+      pawns: null,
+      mate: null,
+      scale: 0,
+      headline: 'Analyzing position…',
+      detail: 'Stockfish is scanning tactical lines and positional balance for your side.',
+      tone: 'neutral',
+      perspectiveLabel,
+    };
+  }
+
+  const abs = Math.abs(pawns);
+  const favorable = pawns >= 0;
+  const scoreLabel =
+    Object.is(pawns, -0) || abs < 0.005
+      ? '0.00'
+      : `${pawns > 0 ? '+' : ''}${pawns.toFixed(2)}`;
+  const scale = Math.max(-1, Math.min(1, pawns / 5));
+
+  let headline;
+  let detail;
+  let tone;
+
+  if (abs < 0.45) {
+    headline = 'Balanced position';
+    detail = 'Neither side has a clear pull — focus on piece activity, king safety, and prophylaxis.';
+    tone = 'neutral';
+  } else if (abs < 1.15) {
+    headline = favorable ? 'Slight edge for you' : 'Slight edge for opponent';
+    detail = favorable
+      ? 'You have a comfortable pull — keep improving your pieces and avoid unnecessary concessions.'
+      : 'You are slightly behind in comfort — stay solid, neutralize threats, and equalize.';
+    tone = favorable ? 'positive' : 'caution';
+  } else if (abs < 2.5) {
+    headline = favorable ? 'Clear advantage for you' : 'Under pressure';
+    detail = favorable
+      ? 'Look for active, forcing moves or favorable simplifications that press your advantage.'
+      : 'Defend accurately, watch out for tactics against loose pieces, and keep counterplay alive.';
+    tone = favorable ? 'positive' : 'caution';
+  } else {
+    headline = favorable ? 'Winning advantage for you' : 'Critical deficit';
+    detail = favorable
+      ? 'Stay alert against counter-threats and convert cleanly by trading down or attacking.'
+      : 'Look for stubborn defense, tactical complications, or traps to fight back.';
+    tone = favorable ? 'positive' : 'danger';
+  }
+
+  return {
+    hasScore: true,
+    scoreLabel,
+    pawns: Number(pawns.toFixed(2)),
+    mate: null,
+    scale,
+    headline,
+    detail,
+    tone,
+    perspectiveLabel,
+  };
+}
+
+function formatMoverPawnsFromCp(cp) {
+  if (!Number.isFinite(cp)) return null;
+  if (Math.abs(cp) >= 1300) {
+    const mateEst = Math.max(1, Math.round((1500 - Math.abs(cp)) / 20));
+    return cp > 0 ? `M${mateEst}` : `-M${mateEst}`;
+  }
+  const pawns = cp / 100;
+  if (Math.abs(pawns) < 0.005) return '0.00';
+  return `${pawns > 0 ? '+' : ''}${pawns.toFixed(2)}`;
+}
+
+/**
  * Evaluate the move just played by comparing the previous position's top engine line against the
  * current position's evaluation.
  */
@@ -771,6 +898,7 @@ export function evaluateLastMove({
   moveUci,
   currentFen,
   currentAnalysis,
+  isAnalyzingCurrent = false,
 }) {
   if (!prevFen || !moveSan || !currentFen) return null;
 
@@ -804,26 +932,73 @@ export function evaluateLastMove({
     );
   }
 
-  // Compute centipawn loss if both snapshots are from the same learner perspective, or normalize via FEN
+  const moverSide = prevFacts.turn === 'b' ? 'black' : 'white';
+  const prevSign =
+    prevAnalysis?.learnerSide
+      ? prevAnalysis.learnerSide === moverSide
+        ? 1
+        : -1
+      : 1;
+  const currSign =
+    currentAnalysis?.learnerSide
+      ? currentAnalysis.learnerSide === moverSide
+        ? 1
+        : -1
+      : -1;
+
+  const prevMoverCp = prevBestLine ? cpEquivalent(prevBestLine) * prevSign : null;
+  let currMoverCp = null;
+  if (currBestLine) {
+    currMoverCp = cpEquivalent(currBestLine) * currSign;
+  } else if (matchedLine) {
+    currMoverCp = cpEquivalent(matchedLine) * prevSign;
+  }
+
+  const beforeScoreLabel = formatMoverPawnsFromCp(prevMoverCp);
+  const afterScoreLabel = formatMoverPawnsFromCp(currMoverCp);
+
+  // Compute centipawn loss from the mover's perspective
   let lossCp = null;
-  if (prevBestLine && currBestLine) {
-    const prevCp = cpEquivalent(prevBestLine);
-    const currCp = cpEquivalent(currBestLine);
-    if (prevCp != null && currCp != null) {
-      // Note: useStockfishAnalysis normalizes line scores to `learnerSide`. If learnerSide was the
-      // side to move in each FEN, currBestLine is from the opponent's perspective unless learnerSide is fixed.
-      const samePerspective =
-        prevAnalysis?.learnerSide &&
-        currentAnalysis?.learnerSide &&
-        prevAnalysis.learnerSide === currentAnalysis.learnerSide;
-      const moverPerspectiveSign =
-        prevAnalysis?.learnerSide === (prevFacts.turn === 'b' ? 'black' : 'white') ? 1 : -1;
-      const prevMoverScore = prevCp * moverPerspectiveSign;
-      const currMoverScore = samePerspective
-        ? currCp * moverPerspectiveSign
-        : -currCp * moverPerspectiveSign;
-      lossCp = Math.max(0, prevMoverScore - currMoverScore);
+  if (prevMoverCp != null && currMoverCp != null) {
+    lossCp = Math.max(0, prevMoverCp - currMoverCp);
+  }
+
+  // Synchronous check for immediate mate-in-1 blunder while deep search is still warming up
+  let allowsImmediateMateSan = null;
+  if (!currBestLine) {
+    try {
+      const afterGame = new Chess(currentFen);
+      for (const reply of afterGame.moves({ verbose: true })) {
+        const g = new Chess(currentFen);
+        const rep = g.move(reply);
+        if (g.isCheckmate()) {
+          allowsImmediateMateSan = rep.san;
+          break;
+        }
+      }
+    } catch {
+      // ignore
     }
+  }
+
+  if (isAnalyzingCurrent && !currBestLine && !matchedLine && !allowsImmediateMateSan) {
+    return {
+      moveSan,
+      moveUci,
+      moverLabel: prevFacts.sideLabel,
+      verdict: 'evaluating',
+      badge: 'Analyzing Move…',
+      tone: 'evaluating',
+      isEvaluating: true,
+      lossPawns: null,
+      beforeScoreLabel,
+      afterScoreLabel: null,
+      summary: `Evaluating ${moveSan} — checking tactical replies and updated position score…`,
+      whatToLookForNext:
+        'Wait a moment for the evaluation to settle, then decide whether to keep this move or take it back.',
+      preferredMove: preferredExplanation,
+      opponentPunishment: null,
+    };
   }
 
   // Classify verdict
@@ -831,7 +1006,11 @@ export function evaluateLastMove({
   let badge = 'Solid Move';
   let tone = 'good';
 
-  if (matchedLine?.rank === 1 || (lossCp != null && lossCp <= 20)) {
+  if (allowsImmediateMateSan) {
+    verdict = 'blunder';
+    badge = 'Blunder — Mate Alert';
+    tone = 'blunder';
+  } else if (matchedLine?.rank === 1 || (lossCp != null && lossCp <= 20)) {
     verdict = 'best';
     badge = 'Optimal Move';
     tone = 'best';
@@ -853,20 +1032,33 @@ export function evaluateLastMove({
     tone = 'inaccuracy';
   }
 
-  // Build human summary of the played move
+  // Build human summary of the played move + player-centered "what to look for next"
   let summary;
+  let whatToLookForNext;
   const opponentPunishment = currBestLine
     ? explainEngineMove(currentFen, currBestLine, currFacts)
     : null;
 
-  if (verdict === 'best') {
+  if (allowsImmediateMateSan && !opponentPunishment) {
+    const preferredText = preferredExplanation
+      ? ` Look for ${preferredExplanation.san} instead—${preferredExplanation.why}`
+      : '';
+    summary = `${moveSan} leaves checkmate in one open (${allowsImmediateMateSan}).${preferredText}`;
+    whatToLookForNext = `Take back ${moveSan} and neutralize the mating threat before moving elsewhere.`;
+  } else if (verdict === 'best') {
     summary = `${moveSan} matches Stockfish’s top recommendation. ${playedExplanation?.why ?? ''}`;
+    whatToLookForNext = currFacts.looseTargets.length > 0
+      ? `Keep an eye on your ${currFacts.looseTargets[0].pieceName} on ${currFacts.looseTargets[0].square} as ${currFacts.sideLabel} replies.`
+      : `Good position rhythm — watch how ${currFacts.sideLabel} responds, then look to continue improving piece coordination and king safety.`;
   } else if (verdict === 'good') {
     summary = `${moveSan} is a sound move (${playedExplanation?.why ?? 'keeps the position balanced'}).${
       preferredExplanation && preferredExplanation.san !== moveSan
-        ? ` Stockfish slightly preferred ${preferredExplanation.san}: ${preferredExplanation.why}`
+        ? ` Another strong candidate to notice was ${preferredExplanation.san}: ${preferredExplanation.why}`
         : ''
     }`;
+    whatToLookForNext = preferredExplanation && preferredExplanation.san !== moveSan
+      ? `Compare your plan with ${preferredExplanation.san}, then hit Opponent Move when you are ready to continue.`
+      : `Watch what square or central file ${currFacts.sideLabel} contests on their reply.`;
   } else {
     const punishmentText = opponentPunishment
       ? ` This allows ${currFacts.sideLabel} to answer with ${opponentPunishment.san} (${opponentPunishment.why.replace(/\.$/, '')}).`
@@ -875,6 +1067,9 @@ export function evaluateLastMove({
       ? ` Stockfish preferred ${preferredExplanation.san}—${preferredExplanation.why}`
       : '';
     summary = `${moveSan} drops ${lossCp != null ? `${(lossCp / 100).toFixed(1)} pawns` : 'ground'}.${punishmentText}${preferredText}`;
+    whatToLookForNext = preferredExplanation
+      ? `Lesson to look for: scan ${currFacts.sideLabel}'s forcing replies first — taking back to try ${preferredExplanation.san} keeps your position stronger.`
+      : `Scan ${currFacts.sideLabel}'s forcing checks and captures before committing — you can take back to try a safer continuation.`;
   }
 
   return {
@@ -884,10 +1079,65 @@ export function evaluateLastMove({
     verdict,
     badge,
     tone,
+    isEvaluating: false,
     lossPawns: lossCp != null ? Number((lossCp / 100).toFixed(2)) : null,
+    beforeScoreLabel,
+    afterScoreLabel,
     summary: summary.trim(),
+    whatToLookForNext,
     preferredMove: preferredExplanation,
     opponentPunishment,
+  };
+}
+
+/**
+ * Summarize an AI opponent's reply purely in terms of what it changes or threatens for the human
+ * player on their upcoming move — NEVER grading or coaching the AI opponent.
+ */
+export function summarizeOpponentReply({ fenAfterReply, engineMoveDetail }) {
+  if (!fenAfterReply || !engineMoveDetail?.san) return null;
+  let facts;
+  try {
+    facts = inspectPosition(fenAfterReply);
+  } catch {
+    return null;
+  }
+
+  const san = engineMoveDetail.san;
+  if (facts.isGameOver) {
+    return {
+      moveSan: san,
+      tone: 'urgent',
+      text: `Opponent played ${san}, ending the game.`,
+    };
+  }
+  if (facts.inCheck) {
+    return {
+      moveSan: san,
+      tone: 'urgent',
+      text: `Opponent played ${san} with check — address the check on ${facts.kingSquare} first (capture, block, or move your king).`,
+    };
+  }
+  if (facts.opponentThreats.length > 0) {
+    const threat = facts.opponentThreats[0];
+    return {
+      moveSan: san,
+      tone: 'warning',
+      text: `Opponent played ${san} and now ${threat.description} — make sure your next move handles ${threat.targetSquare}.`,
+    };
+  }
+  if (facts.threatenedPieces.length > 0) {
+    const vuln = facts.threatenedPieces[0];
+    return {
+      moveSan: san,
+      tone: 'warning',
+      text: `Opponent played ${san}; check your ${vuln.pieceName} on ${vuln.square}, which is ${vuln.isUndefended ? 'undefended' : 'under pressure'}.`,
+    };
+  }
+  return {
+    moveSan: san,
+    tone: 'calm',
+    text: `Opponent replied ${san} without creating an immediate capture threat — evaluate your best active plan below.`,
   };
 }
 
@@ -899,14 +1149,31 @@ export function buildCoachingBrief({
   analysis,
   lastMoveReview = null,
   lastTakenBackReview = null,
+  learnerSide = null,
+  awaitingOpponent = false,
 }) {
   const facts = inspectPosition(fen);
+  const resolvedLearnerSide =
+    learnerSide === 'white' || learnerSide === 'black'
+      ? learnerSide
+      : facts.turn === 'b'
+        ? 'black'
+        : 'white';
   const latestSnapshot = analysis?.depthSnapshots?.at?.(-1) ?? null;
   const staticEval = analysis?.staticEvaluation ?? null;
+  const evaluation = summarizePositionEvaluation({
+    analysis,
+    learnerSide: resolvedLearnerSide,
+    fen,
+  });
 
-  const optimalMoves = (latestSnapshot?.lines ?? [])
-    .map((line) => explainEngineMove(fen, line, facts))
-    .filter(Boolean);
+  // When awaitingOpponent is true, it is the opponent's turn on `fen`; never recommend or expose
+  // optimal moves *for* the opponent as if coaching them.
+  const optimalMoves = awaitingOpponent
+    ? []
+    : (latestSnapshot?.lines ?? [])
+        .map((line) => explainEngineMove(fen, line, facts))
+        .filter(Boolean);
 
   const topMove = optimalMoves[0] ?? null;
   const strategyCard = selectRelevantStrategyCard(facts, staticEval, topMove);
@@ -914,80 +1181,165 @@ export function buildCoachingBrief({
   // Build "What you should be thinking about in this position"
   const thoughts = [];
 
-  // 1. Immediate threat / tactical awareness
+  if (awaitingOpponent) {
+    if (lastMoveReview) {
+      const scoreShift =
+        lastMoveReview.beforeScoreLabel && lastMoveReview.afterScoreLabel
+          ? ` (Eval ${lastMoveReview.beforeScoreLabel} → ${lastMoveReview.afterScoreLabel})`
+          : lastMoveReview.afterScoreLabel
+            ? ` (Eval ${lastMoveReview.afterScoreLabel})`
+            : '';
+      const reviewKind =
+        lastMoveReview.verdict === 'blunder' || lastMoveReview.verdict === 'mistake'
+          ? 'urgent'
+          : lastMoveReview.verdict === 'inaccuracy'
+            ? 'warning'
+            : lastMoveReview.verdict === 'best'
+              ? 'opportunity'
+              : 'positional';
+      thoughts.push({
+        id: 'post-move-assessment',
+        kind: reviewKind,
+        label: `Your move ${lastMoveReview.moveSan}: ${lastMoveReview.badge}${scoreShift}`,
+        text: lastMoveReview.summary,
+      });
+      if (lastMoveReview.whatToLookForNext) {
+        thoughts.push({
+          id: 'post-move-look-for',
+          kind: reviewKind === 'urgent' ? 'warning' : 'positional',
+          label: 'What to look for next',
+          text: lastMoveReview.whatToLookForNext,
+        });
+      }
+    }
+    // Note: in `fen` (opponent to move), `facts.looseTargets` are the human player's vulnerable pieces!
+    if (facts.looseTargets.length > 0 && thoughts.length < 3) {
+      const exposed = facts.looseTargets[0];
+      thoughts.push({
+        id: 'post-move-exposed-square',
+        kind: 'warning',
+        label: `Square check: ${exposed.square}`,
+        text: `Your ${exposed.pieceName} on ${exposed.square} is ${exposed.isUndefended ? 'undefended' : 'under pressure'} right now. If leaving it exposed wasn't intentional, click Take back & try again before letting the AI move.`,
+      });
+    } else if (thoughts.length < 3) {
+      thoughts.push({
+        id: 'post-move-pace-tip',
+        kind: 'positional',
+        label: 'Ready when you are',
+        text: `Position read: ${evaluation.headline}${evaluation.hasScore ? ` (${evaluation.scoreLabel})` : ''}. Click "Opponent Move" (or press Space) when you are ready for Stockfish to reply.`,
+      });
+    }
+
+    return {
+      fen,
+      depth: latestSnapshot?.depth ?? null,
+      facts,
+      evaluation,
+      awaitingOpponent: true,
+      whatToThinkAbout: thoughts.slice(0, 3),
+      optimalMoves: [],
+      topMove: null,
+      lastMoveReview,
+      lastTakenBackReview,
+      strategyCard,
+      staticEvaluation: staticEval,
+    };
+  }
+
+  // 1. Immediate threat / tactical awareness on YOUR move
   if (facts.inCheck) {
     thoughts.push({
       id: 'in-check',
       kind: 'urgent',
-      label: 'King in check',
-      text: `Your king on ${facts.kingSquare} is in check. Compare capturing the checking piece, interposing, or moving the king to a safe square.`,
+      label: 'King in check — resolve first',
+      text: `Your king on ${facts.kingSquare} is in check. Compare (1) capturing the attacker, (2) blocking the check while developing, or (3) moving your king to a safe square.`,
     });
   } else if (facts.opponentThreats.length > 0) {
     const topThreat = facts.opponentThreats[0];
     thoughts.push({
       id: 'opponent-threat',
       kind: 'urgent',
-      label: 'Opponent threat to neutralize',
-      text: `If given a move, ${facts.opponentLabel} ${topThreat.description}. Look for a move that neutralizes ${topThreat.targetSquare} while improving your position.`,
+      label: `Watch out for ${topThreat.targetSquare}`,
+      text: `If left unanswered, ${facts.opponentLabel} ${topThreat.description}. Look for a move that defends, moves, or counter-attacks while improving your own pieces.`,
     });
   } else if (facts.threatenedPieces.length > 0) {
     const vuln = facts.threatenedPieces[0];
     thoughts.push({
       id: 'hanging-piece',
       kind: 'warning',
-      label: `Pressure on ${vuln.square}`,
-      text: `Your ${vuln.pieceName} on ${vuln.square} is ${vuln.isUndefended ? 'undefended' : 'under pressure'} from ${facts.opponentLabel}'s ${vuln.leadAttackerName} on ${vuln.leadAttackerSquare}. Verify whether it needs defense or if a counter-attack is stronger.`,
+      label: `Check your ${vuln.pieceName} on ${vuln.square}`,
+      text: `Your ${vuln.pieceName} on ${vuln.square} is ${vuln.isUndefended ? 'undefended' : 'pressured'} by ${facts.opponentLabel}'s ${vuln.leadAttackerName} (${vuln.leadAttackerSquare}). Verify whether it needs defense or if you have a stronger forcing move.`,
     });
   }
 
-  // 2. Tactical opportunity against opponent's loose pieces
+  // 2. Concrete tactical opportunities & candidate ideas to look for on this move
   if (facts.looseTargets.length > 0 && thoughts.length < 3) {
     const target = facts.looseTargets[0];
     thoughts.push({
       id: 'tactical-target',
       kind: 'opportunity',
-      label: `Target on ${target.square}`,
-      text: `${facts.opponentLabel}'s ${target.pieceName} on ${target.square} is ${target.isUndefended ? 'undefended' : 'loosely guarded'}. Scan for checks, captures, or double attacks that exploit it.`,
+      label: `Look for tactics against ${target.square}`,
+      text: `${facts.opponentLabel}'s ${target.pieceName} on ${target.square} is ${target.isUndefended ? 'undefended' : 'loosely guarded'}. Scan your checks, captures, and double attacks to see if you can exploit ${target.square}.`,
     });
   }
 
   // 3. Phase & Positional Focus (King safety, Development, Open files, Passed pawns)
-  if (facts.canCastle && !facts.kingCastled) {
+  if (facts.canCastle && !facts.kingCastled && thoughts.length < 3) {
     thoughts.push({
       id: 'castle-prompt',
       kind: 'positional',
-      label: 'King safety & castling',
-      text: `Your king is still on ${facts.kingSquare} and castling (${facts.castleMoves.join(' / ')}) is legal. Ask whether castling now secures your king and activates a rook while neutralizing flank threats.`,
+      label: 'Look at king safety & castling',
+      text: `Castling (${facts.castleMoves.join(' / ')}) is legal right now. Check whether tucking your king away secures your back rank and brings a rook toward the central files.`,
     });
-  } else if (facts.phase === 'opening' && facts.undevelopedMinors.length > 0) {
+  }
+  if (facts.phase === 'opening' && facts.undevelopedMinors.length > 0 && thoughts.length < 3) {
     thoughts.push({
       id: 'development-prompt',
       kind: 'positional',
-      label: 'Complete development',
-      text: `You still have ${facts.undevelopedMinors.length} minor piece${facts.undevelopedMinors.length > 1 ? 's' : ''} on ${facts.undevelopedMinors.join(', ')}. Bring your remaining pieces toward the center before launching a flank attack.`,
+      label: `Activate pieces from ${facts.undevelopedMinors.join(', ')}`,
+      text: `Look to develop a knight or bishop off ${facts.undevelopedMinors.join(' / ')} toward central squares (c4, d4, e4, f3 / c5, d5, e5, f6) so your rooks connect.`,
     });
-  } else if (facts.structure.enemyPassedPawns.length > 0) {
+  }
+  if (facts.structure.passedPawns.length > 0 && thoughts.length < 3) {
+    const myPasser = facts.structure.passedPawns[0];
+    thoughts.push({
+      id: 'push-passer-prompt',
+      kind: 'opportunity',
+      label: `Support your passed pawn (${myPasser})`,
+      text: `You have a passed pawn on ${myPasser}. Look to place a rook behind it or clear the square in front of it so it can advance safely.`,
+    });
+  } else if (facts.structure.enemyPassedPawns.length > 0 && thoughts.length < 3) {
     const passer = facts.structure.enemyPassedPawns[0];
     thoughts.push({
       id: 'blockade-prompt',
       kind: 'positional',
-      label: `Restrain passed pawn (${passer})`,
-      text: `${facts.opponentLabel} has a passed pawn on ${passer}. In Nimzowitsch’s spirit, look to blockade the square directly in front of it before it advances.`,
+      label: `Blockade passed pawn (${passer})`,
+      text: `${facts.opponentLabel} has a passed pawn on ${passer}. Look to plant a piece (ideally a knight) on the square directly in front of ${passer} before it pushes.`,
     });
-  } else if (facts.structure.openFiles.length > 0) {
+  }
+  if (facts.structure.openFiles.length > 0 && thoughts.length < 3) {
     const file = facts.structure.openFiles[0];
     thoughts.push({
       id: 'open-file-prompt',
       kind: 'positional',
-      label: `Contest the open ${file}-file`,
-      text: `The ${file}-file is open. Consider placing a rook on the file to control key invasion squares in ${facts.opponentLabel}'s camp.`,
+      label: `Look to seize the open ${file}-file`,
+      text: `The ${file}-file has no pawns. Consider swinging a rook onto the ${file}-file to control entry squares in ${facts.opponentLabel}'s camp.`,
     });
-  } else if (facts.phase === 'endgame') {
+  } else if (facts.structure.halfOpenFiles.length > 0 && thoughts.length < 3 && facts.phase !== 'opening') {
+    const file = facts.structure.halfOpenFiles[0];
+    thoughts.push({
+      id: 'half-open-file-prompt',
+      kind: 'positional',
+      label: `Pressure the half-open ${file}-file`,
+      text: `Your ${file}-file is clear of friendly pawns. Look at placing a rook on the ${file}-file or preparing a pawn break to open lines.`,
+    });
+  }
+  if (facts.phase === 'endgame' && thoughts.length < 3) {
     thoughts.push({
       id: 'endgame-king',
       kind: 'positional',
-      label: 'Endgame king activity',
-      text: `In the endgame, the king is an active fighting piece. Look to centralize your king and place rooks behind passed pawns.`,
+      label: 'Activate your king for the endgame',
+      text: `With reduced material, your king is a fighting piece. Look to march your king toward the center or enemy pawn weaknesses.`,
     });
   }
 
@@ -1008,18 +1360,18 @@ export function buildCoachingBrief({
       thoughts.push({
         id: 'eval-factor',
         kind: 'positional',
-        label: `Positional imbalance: ${topFactorLabel}`,
-        text: `Stockfish’s classical evaluation highlights ${topFactorLabel.toLowerCase()} (${topFactorVal > 0 ? '+' : ''}${topFactorVal.toFixed(2)} pawns, ${favorsSide}) as the sharpest static imbalance on the board.`,
+        label: `Key imbalance to play around: ${topFactorLabel}`,
+        text: `Classical evaluation highlights ${topFactorLabel.toLowerCase()} (${topFactorVal > 0 ? '+' : ''}${topFactorVal.toFixed(2)} pawns, ${favorsSide}) — look for moves that build on your edge or shore up that factor.`,
       });
     }
   }
 
-  if (thoughts.length === 0) {
+  if (thoughts.length < 2 && !facts.inCheck) {
     thoughts.push({
-      id: 'prophylaxis-default',
+      id: 'cct-habit',
       kind: 'positional',
-      label: 'Prophylaxis & piece improvement',
-      text: `Ask what ${facts.opponentLabel} wants to play next, then choose a move that restricts their counterplay while improving your least active piece.`,
+      label: 'Run your pre-move scan',
+      text: 'No immediate threat forces your hand — scan (1) forcing checks & captures, (2) central pawn breaks, and (3) improving your least active piece.',
     });
   }
 
@@ -1027,6 +1379,8 @@ export function buildCoachingBrief({
     fen,
     depth: latestSnapshot?.depth ?? null,
     facts,
+    evaluation,
+    awaitingOpponent: false,
     whatToThinkAbout: thoughts.slice(0, 3),
     optimalMoves,
     topMove,

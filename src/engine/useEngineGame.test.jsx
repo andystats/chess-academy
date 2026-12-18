@@ -149,6 +149,58 @@ describe('useEngineGame', () => {
     expect(result.current.status).toBe('over');
     expect(result.current.result).toMatchObject({ winner: null });
   });
+
+  it('pauses in awaiting-engine when manualEngineReply is true and preserves lastPlayerMoveDetail after AI moves', async () => {
+    const { result } = renderHook(() =>
+      useEngineGame({ fen: START, playerSide: 'white', skillLevel: 20, manualEngineReply: true }),
+    );
+    expect(result.current.status).toBe('player-turn');
+
+    act(() => {
+      result.current.onPieceDrop('e2', 'e4');
+    });
+    // Should pause for move review instead of immediately requesting an engine move
+    expect(result.current.status).toBe('awaiting-engine');
+    expect(requestMove).not.toHaveBeenCalled();
+    expect(result.current.lastPlayerMoveDetail).toMatchObject({
+      san: 'e4',
+      byEngine: false,
+    });
+
+    // Triggering the opponent move now invokes Stockfish
+    act(() => {
+      result.current.triggerEngineMove();
+    });
+    expect(result.current.status).toBe('engine-thinking');
+    expect(requestMove).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferreds[0].resolve('e7e5');
+    });
+    expect(result.current.status).toBe('player-turn');
+    expect(result.current.history).toEqual(['e4', 'e5']);
+    // Player's move detail must remain intact alongside the engine's move detail
+    expect(result.current.lastPlayerMoveDetail).toMatchObject({ san: 'e4', byEngine: false });
+    expect(result.current.lastEngineMoveDetail).toMatchObject({ san: 'e5', byEngine: true });
+  });
+
+  it('allows taking back a move directly from awaiting-engine before the AI goes', () => {
+    const { result } = renderHook(() =>
+      useEngineGame({ fen: START, playerSide: 'white', skillLevel: 20, manualEngineReply: true }),
+    );
+    act(() => {
+      result.current.onPieceDrop('e2', 'e4');
+    });
+    expect(result.current.status).toBe('awaiting-engine');
+
+    act(() => {
+      result.current.takeBack();
+    });
+    expect(result.current.status).toBe('player-turn');
+    expect(result.current.history).toEqual([]);
+    expect(result.current.takenBackDetail).toMatchObject({ san: 'e4' });
+    expect(requestMove).not.toHaveBeenCalled();
+  });
 });
 
 describe('useEngineGame — guided scenarios', () => {

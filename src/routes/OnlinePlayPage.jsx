@@ -1,14 +1,17 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import BackLink from '../components/ui/BackLink.jsx';
 import EngineGameView from '../components/EngineGameView.jsx';
 import OnlineGamePanel from '../components/OnlineGamePanel.jsx';
+import RealtimeNotConfigured from '../components/RealtimeNotConfigured.jsx';
 import { useOnlineGame } from '../online/useOnlineGame.js';
+import { useVercelOnlineGame } from '../online/useVercelOnlineGame.js';
 import { loadHostConfig, selfId } from '../online/localSnapshot.js';
-import { ensureSessionAndProfile } from '../online/lobbyApi.js';
+import { ensureSessionAndProfile, loadDisplayName } from '../online/lobbyApi.js';
 import { VARIANTS, variantOptionsFromSerialized } from '../online/rules.js';
 import { isRealtimeConfigured, supabase } from '../lib/supabase.js';
-import { Loader2 } from 'lucide-react';
+import { getOnlineBackendMode, joinVercelMatch } from '../online/vercelOnlineApi.js';
 
 function readDuckDecayOptions(searchParams) {
   const defaults = VARIANTS['duck-decay'].defaults;
@@ -27,13 +30,69 @@ function readDuckDecayOptions(searchParams) {
 export default function OnlinePlayPage() {
   const { gameId } = useParams();
   const [searchParams] = useSearchParams();
-  const [dbConfig, setDbConfig] = useState(null);
-  const [loading, setLoading] = useState(isRealtimeConfigured);
+  const backendMode = getOnlineBackendMode();
+  const isVercelBackend = backendMode === 'vercel';
 
-  // 1. Authenticate (for direct links) and fetch the DB config. The profiles row matters here
-  // too: the auto-join below writes joiner_id, a foreign key into profiles.
+  const [dbConfig, setDbConfig] = useState(null);
+  const [vercelUnconfigured, setVercelUnconfigured] = useState(false);
+  const [loading, setLoading] = useState(isVercelBackend ? true : isRealtimeConfigured);
+
+  // --- Vercel + Upstash Redis Match Join / Load ---
   useEffect(() => {
-    if (!isRealtimeConfigured) return;
+    if (!isVercelBackend) return;
+
+    let cancelled = false;
+    async function initVercelPlay() {
+      const pid = selfId();
+      try {
+        const joined = await joinVercelMatch({
+          gameId,
+          playerId: pid,
+          username: loadDisplayName() || 'Player',
+        });
+        if (cancelled) return;
+
+        if (!joined.configured) {
+          setVercelUnconfigured(true);
+          setLoading(false);
+          return;
+        }
+
+        if (joined.found && joined.game) {
+          const g = joined.game;
+          const isHost = g.host_id === pid;
+          let variantOptions = g.variantOptions || {};
+          if (!Object.keys(variantOptions).length) {
+            try {
+              variantOptions = variantOptionsFromSerialized(g.variant, g.state);
+            } catch {
+              variantOptions = g.variant === 'duck-decay' ? readDuckDecayOptions(searchParams) : {};
+            }
+          }
+          setDbConfig({
+            variant: g.variant,
+            hostColor: g.host_color,
+            isHost,
+            variantOptions,
+            initialServerGame: g,
+            initialSeatTaken: Boolean(joined.seatTaken),
+          });
+        }
+      } catch (err) {
+        console.error('Vercel match lookup error:', err);
+      }
+      if (!cancelled) setLoading(false);
+    }
+
+    initVercelPlay();
+    return () => {
+      cancelled = true;
+    };
+  }, [isVercelBackend, gameId, searchParams]);
+
+  // --- Legacy Supabase Match Join / Load ---
+  useEffect(() => {
+    if (isVercelBackend || !isRealtimeConfigured) return;
 
     async function initPlay() {
       const { user, error: sessionError } = await ensureSessionAndProfile();
@@ -60,8 +119,6 @@ export default function OnlinePlayPage() {
           variantOptions,
         });
 
-        // Auto-join if this is a waiting game and we are not the host. The realtime channel
-        // still carries the game either way; a failed claim only leaves the lobby row open.
         if (!isHost && data.status === 'waiting' && !data.joiner_id && user) {
           const { error: joinError } = await supabase
             .from('games')
@@ -74,15 +131,14 @@ export default function OnlinePlayPage() {
           if (joinError) console.error('Auto-join error:', joinError);
         }
       } else if (error) {
-        console.error('Game lookup error:', error); // fall back to URL-param config below
+        console.error('Game lookup error:', error);
       }
       setLoading(false);
     }
 
     initPlay();
-  }, [gameId, searchParams]);
+  }, [isVercelBackend, gameId, searchParams]);
 
-  // Orientation hints from the URL (legacy/instant) or local storage or the DB.
   const config = useMemo(() => {
     if (dbConfig) return dbConfig;
 
@@ -108,6 +164,17 @@ export default function OnlinePlayPage() {
     );
   }
 
+  if (vercelUnconfigured && isVercelBackend) {
+    return (
+      <div>
+        <BackLink to="/arena" label="Practice Arena" />
+        <div className="mx-auto max-w-2xl px-4 py-12">
+          <RealtimeNotConfigured mode="vercel" />
+        </div>
+      </div>
+    );
+  }
+
   if (!config) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
@@ -124,18 +191,27 @@ export default function OnlinePlayPage() {
     );
   }
 
-  // selfColor is your POV: host plays their color; joiner plays the other.
   const selfColor = config.isHost ? config.hostColor : (config.hostColor === 'white' ? 'black' : 'white');
+  const fullConfig = { ...config, selfColor, selfId: selfId() };
 
-  return (
-    <OnlineGameWrapper
-      gameId={gameId}
-      config={{ ...config, selfColor, selfId: selfId() }}
-    />
+  return isVercelBackend ? (
+    <VercelOnlineGameWrapper gameId={gameId} config={fullConfig} />
+  ) : (
+    <SupabaseOnlineGameWrapper gameId={gameId} config={fullConfig} />
   );
 }
 
-function OnlineGameWrapper({ gameId, config }) {
+function VercelOnlineGameWrapper({ gameId, config }) {
+  const game = useVercelOnlineGame({ gameId, ...config });
+  return (
+    <div>
+      <BackLink to="/arena" label="Practice Arena" />
+      <EngineGameView game={game} panel={<OnlineGamePanel game={game} />} />
+    </div>
+  );
+}
+
+function SupabaseOnlineGameWrapper({ gameId, config }) {
   const game = useOnlineGame({ gameId, ...config });
   return (
     <div>

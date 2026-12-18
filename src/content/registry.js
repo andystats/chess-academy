@@ -25,9 +25,36 @@ export function listByKind(kind) {
   return envelopes.filter((e) => e.kind === kind);
 }
 
+const LESSON_PRIORITY = [
+  'habits/checks-captures-threats',
+  'habits/optimize-worst-piece',
+  'habits/polgar-tactics-sampler',
+  'classics/prophylaxis',
+  'classics/the-center',
+  'classics/pin',
+  'classics/discovered-checks',
+  'classics/open-files',
+  'classics/pawn-chain',
+  'classics/blockade',
+  'classics/overprotection',
+  'classics/mobility',
+  'classics/exchanging',
+];
+
 /** All practice-arena scenarios, in registry order. */
 export function listScenarios() {
   return listByKind('scenario');
+}
+
+/** All interactive guided lessons, ordered with foundational thinking habits first. */
+export function listLessons() {
+  return [...listByKind('lesson')].sort((a, b) => {
+    const idxA = LESSON_PRIORITY.indexOf(a.id);
+    const idxB = LESSON_PRIORITY.indexOf(b.id);
+    const rankA = idxA === -1 ? 999 : idxA;
+    const rankB = idxB === -1 ? 999 : idxB;
+    return rankA - rankB || a.title.localeCompare(b.title);
+  });
 }
 
 /**

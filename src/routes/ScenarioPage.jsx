@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { BookOpen, Target, Lightbulb } from 'lucide-react';
+import { BookOpen, BrainCircuit, Target, Lightbulb } from 'lucide-react';
 import { getContent } from '../content/registry.js';
 import { useEngineGame } from '../engine/useEngineGame.js';
 import { useProfile } from '../profile/ProfileContext.jsx';
@@ -44,6 +44,12 @@ function ScenarioView({ scenario }) {
   }, [done, scenario, recordLessonProgress]);
 
   const relatedLesson = body.relatedLesson ? getContent(body.relatedLesson) : null;
+  const coachParams = new URLSearchParams({
+    fen: game.fen,
+    orientation: game.orientation,
+    side: body.playerSide || 'white',
+    title: scenario.title,
+  });
 
   return (
     <div>
@@ -79,14 +85,22 @@ function ScenarioView({ scenario }) {
                   <Lightbulb size={14} /> Show hint
                 </button>
               ))}
-            {relatedLesson && (
+            <div className="flex flex-wrap items-center gap-4">
+              {relatedLesson && (
+                <Link
+                  to={`/lesson/${relatedLesson.id}`}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700"
+                >
+                  <BookOpen size={16} /> Review lesson: {relatedLesson.title}
+                </Link>
+              )}
               <Link
-                to={`/lesson/${relatedLesson.id}`}
+                to={`/coach?${coachParams.toString()}`}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700"
               >
-                <BookOpen size={16} /> Review the lesson: {relatedLesson.title}
+                <BrainCircuit size={16} /> Analyze in Live Coach
               </Link>
-            )}
+            </div>
           </EnginePanel>
         }
       />

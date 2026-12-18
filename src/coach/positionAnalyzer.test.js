@@ -6,6 +6,8 @@ import {
   evaluateLastMove,
   explainEngineMove,
   inspectPosition,
+  summarizeOpponentReply,
+  summarizePositionEvaluation,
 } from './positionAnalyzer.js';
 import { Chess } from 'chess.js';
 
@@ -179,5 +181,64 @@ describe('positionAnalyzer', () => {
 
     expect(threats.some((t) => t.san === 'Qxb7')).toBe(true);
     expect(threats.some((t) => t.san === 'Qxe6+')).toBe(false);
+  });
+
+  it('summarizes learner-relative position evaluation and keeps awaitingOpponent briefs focused on the player', () => {
+    const analysis = {
+      fen: HANGING_E5_FEN,
+      learnerSide: 'white',
+      depthSnapshots: [
+        {
+          depth: 15,
+          lines: [
+            {
+              rank: 1,
+              score: -280,
+              uciMoves: ['c6e5', 'd2d4'],
+              sanMoves: ['Nxe5', 'd4'],
+            },
+          ],
+        },
+      ],
+    };
+
+    const evalSummary = summarizePositionEvaluation({
+      analysis,
+      learnerSide: 'white',
+      fen: HANGING_E5_FEN,
+    });
+    expect(evalSummary.scoreLabel).toBe('-2.80');
+    expect(evalSummary.headline).toBe('Critical deficit');
+
+    const lastMoveReview = {
+      moveSan: 'Ne5',
+      badge: 'Blunder — Tactical Alert',
+      verdict: 'blunder',
+      beforeScoreLabel: '+0.20',
+      afterScoreLabel: '-2.80',
+      summary: 'Ne5 drops 3.0 pawns. This allows Black to answer with Nxe5.',
+      whatToLookForNext: 'Lesson to look for: scan Black’s forcing replies first.',
+    };
+
+    const postMoveBrief = buildCoachingBrief({
+      fen: HANGING_E5_FEN,
+      analysis,
+      lastMoveReview,
+      learnerSide: 'white',
+      awaitingOpponent: true,
+    });
+    expect(postMoveBrief.awaitingOpponent).toBe(true);
+    expect(postMoveBrief.optimalMoves).toEqual([]);
+    expect(postMoveBrief.whatToThinkAbout[0].label).toMatch(/Your move Ne5/);
+  });
+
+  it('describes an AI opponent reply purely by what it changes or threatens for the player', () => {
+    const note = summarizeOpponentReply({
+      fenAfterReply: THREAT_ON_F7_FEN,
+      engineMoveDetail: { san: 'Qf3' },
+    });
+    expect(note.tone).toBe('warning');
+    expect(note.text).toMatch(/Opponent played Qf3/i);
+    expect(note.text).toMatch(/f7/);
   });
 });

@@ -8,14 +8,15 @@ An open-source chess study and play room built around a **real-time Stockfish + 
 ## What's inside
 
 - **Live Engine & AI Coach (`/coach`)** — a calm, board-centric study room where you can play against Stockfish (adjustable strength, Levels 1–20) or switch to **Both Sides (Sandbox)** to explore openings, middlegames, or endgames. Built around a permanent central chessboard and a fixed-geometry 4-tab coaching panel that never jitters or resizes:
-  - **Main Idea Tab:** null-move threat detection (e.g., *"If given a move, White threatens Qxb7, winning the undefended pawn on b7"*), loose-piece warnings, king-safety/castling prompts, and a plain-English recommended plan.
+  - **Main Idea Tab:** live **Position Evaluation Bar** (numerical score, tug-of-war balance meter, and plain-English assessment from your perspective), null-move threat detection, loose-piece and tactical target cues on *what to look for in the current move*, king-safety/castling prompts, and classical strategy notes.
+  - **Step-by-Step "Review First → Opponent Move" Pacing:** when playing vs. Stockfish, the game pauses after you make your move so Stockfish can grade and explain *your* move at Depth 15+ before the AI replies. Review your move assessment and updated evaluation, click **Take back** if you want to try a stronger idea, or click **Opponent Move** (or press `Space`) when you are ready for Stockfish to go—or toggle **Auto AI** anytime for continuous play.
   - **Key Best Moves Tab:** Stockfish `MultiPV=3` lines translated into concrete natural-language explanations (e.g., *"Castling (`O-O`) neutralizes the current threat on f7 while tucking the king to safety"*), with interactive board arrows and variation preview.
-  - **State of the Board Tab:** evaluation strip, opening/phase badge, classical Stockfish evaluation breakdown (`Material`, `Pieces`, `Mobility`, `King Safety`, `Threats`, `Pawns`, `Passed`, `Space` — showing Middlegame `MG` and Endgame `EG` tapered scores), hanging/undefended piece radars, and full clickable move history + FEN loader.
+  - **State of the Board Tab:** evaluation strip, opening/phase badge, classical Stockfish evaluation breakdown (`Material`, `Pieces`, `Mobility`, `King Safety`, `Threats`, `Pawns`, `Passed`, `Space` — showing Middlegame `MG` and Endgame `EG` tapered scores), hanging/undefended piece radars, one-click **Copy FEN**, and move history.
   - **Ask Coach Tab:** conversational Q&A grounded in Stockfish’s live Depth 15+ calculation, exact piece-square maps, takeback memory (remembering moves you just undid and why they failed), real-time simulation of hypothetical candidate moves (*"What if I play..."*), multi-turn conversation memory, and classical chess literature (*My System*, *Chess Fundamentals*, opening theory, tactical motifs, and endgame technique).
-  - **Live Coach vs. Guided Play (No Spoilers):** see optimal moves in real time, or switch to **Guided Play** to receive threat and mistake warnings while keeping the exact best move hidden until you ask.
-  - **Permanent Last-Move Feedback Banner:** grades every move played (`Optimal Move`, `Solid Choice`, `Inaccuracy`, `Mistake`, `Blunder — Tactical Alert`) directly under the board with a one-click **Take back** button that preserves the undone move context for the Coach.
+  - **Guided Play (No Spoilers) vs. Live Coach:** defaults to **Guided Play** against the AI so you get live position evaluation and cues on what to look for without spoiling the exact move until you ask (or toggle **Live Coach** for always-on candidate arrows).
+  - **Player-Centered Move Assessment Banner:** grades *your* moves (`Optimal Move`, `Playable Choice`, `Inaccuracy`, `Mistake`, `Blunder — Tactical Alert`) directly under the board—never lecturing about the AI's moves—and summarizes what the AI's reply changes or threatens on your board.
 - **Pluggable AI & Strategy Companion** — runs out-of-the-box with a deterministic synthesizer, or connects to **Supabase Edge Function (`coach-chat` with Anthropic Claude Sonnet / Haiku)**, **Local Ollama** (100% offline/free), **Anthropic Claude**, **OpenAI**, or **Google Gemini**.
-- **Practice Arena & Scenarios (`/`)** — focused tactical/strategic practice positions, unassisted Stockfish free play (`/arena/free`), and glossary-linked mini-lessons.
+- **Practice Arena, 13 Guided Lessons & Scenarios (`/`)** — hands-on interactive lessons covering *Thinking Habits* (*Checks, Captures, Threats*, *Optimize Your Worst Piece*, *Polgar Tactics*) and *Classical Strategy* (*Prophylaxis*, *The Center*, *Pins*, *Open Files*, *Blockade*, and more), focused tactical/strategic practice positions, and unassisted Stockfish free play (`/arena/free`).
 - **Play a Friend Online (`/arena/online`)** — invite-link multiplayer supporting Standard Chess, **Duck Chess**, and **Duck Chess Decay**.
 - **Player’s Welcome Kit & Field Guide (`docs/chess-academy-welcome-kit.tex`)** — a 6-page `6in × 9in` LaTeX game manual covering all modes, training regimens, and technical specifications.
 
@@ -66,7 +67,17 @@ npm run validate-content   # verify all authored FENs and moves are legal
 npm run build              # production build
 ```
 
-Requires Node 18+ (developed on Node 22). To deploy your own fork for free, enable **GitHub Pages** (via the included `.github/workflows/deploy.yml` workflow) or import the repo into **Vercel**.
+Requires Node 18+ (developed on Node 22). To deploy your own copy for free, import the repo into **Vercel** (recommended—runs the frontend, `/api/coach-chat` Cloud Coach proxy, and `/api/online` Upstash Redis multiplayer all in one place) or use **GitHub Pages**.
+
+---
+
+## Deploying All-In-One on Vercel (Zero Supabase Required)
+
+1. **Import the repository in Vercel** (Vite preset is detected automatically via [`vercel.json`](./vercel.json), with immutable caching for Stockfish WASM and clean root SPA URLs).
+2. **Enable Cloud AI Coach (`/api/coach-chat`):**
+   In **Vercel → Project Settings → Environment Variables**, add `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY` / `GEMINI_API_KEY`). Visitors on your Vercel URL will automatically use `/api/coach-chat` with your key kept safely on the server.
+3. **Enable Online Multiplayer (`/api/online`):**
+   In **Vercel → Storage → Marketplace**, add a free **Upstash Redis** database and connect it to the project (Vercel automatically injects `UPSTASH_REDIS_REST_URL`/`TOKEN` or `KV_REST_API_URL`/`TOKEN`). Redeploy once, and server-authoritative Standard, Duck, and Duck Decay online games + lobbies are live.
 
 ---
 

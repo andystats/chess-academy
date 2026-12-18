@@ -88,4 +88,23 @@ describe('application routes', () => {
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Grab a center square' })).toBeInTheDocument();
   });
+
+  it('surfaces interactive guided lessons with track filtering on the Arena home page', () => {
+    renderAt('/');
+    expect(
+      screen.getByRole('heading', { name: /Guided lessons: what to look for/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Checks, Captures, Threats' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Prophylaxis' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thinking Habits' }));
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Checks, Captures, Threats' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Overprotection' }),
+    ).not.toBeInTheDocument();
+  });
 });

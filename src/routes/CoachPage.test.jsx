@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CoachPage from './CoachPage.jsx';
 
@@ -7,9 +7,21 @@ const analysisControls = vi.hoisted(() => ({
   state: null,
 }));
 
+const stockfishMocks = vi.hoisted(() => {
+  const deferreds = [];
+  return {
+    deferreds,
+    requestMove: vi.fn(() => new Promise((resolve) => deferreds.push({ resolve }))),
+  };
+});
+
 vi.mock('../components/BoardPanel.jsx', () => ({
-  default: ({ fen, arrows }) => (
-    <div data-testid="coach-board" data-fen={fen} data-arrows={JSON.stringify(arrows)} />
+  default: ({ fen, arrows, onPieceDrop }) => (
+    <div data-testid="coach-board" data-fen={fen} data-arrows={JSON.stringify(arrows)}>
+      <button type="button" onClick={() => onPieceDrop?.('e2', 'e4')}>
+        Mock Play e4
+      </button>
+    </div>
   ),
 }));
 
@@ -17,7 +29,7 @@ vi.mock('../engine/useStockfish.js', () => ({
   useStockfish: () => ({
     ready: true,
     error: null,
-    requestMove: vi.fn(() => new Promise(() => {})),
+    requestMove: stockfishMocks.requestMove,
     setStrength: vi.fn(),
     interrupt: vi.fn(),
   }),
@@ -67,6 +79,8 @@ describe('CoachPage', () => {
 
   beforeEach(() => {
     analysisControls.state = readyAnalysis(b7Fen);
+    stockfishMocks.requestMove.mockClear();
+    stockfishMocks.deferreds.length = 0;
   });
 
   afterEach(cleanup);
@@ -115,5 +129,59 @@ describe('CoachPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Both Sides/i }));
     expect(screen.getByText(/Sandbox: White to move/i)).toBeInTheDocument();
+  });
+
+  it('pauses after the player moves in Vs AI mode to show move assessment, then plays AI move on Opponent Move click', async () => {
+    const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    analysisControls.state = {
+      ...readyAnalysis(startFen),
+      learnerSide: 'white',
+      depthSnapshots: [
+        {
+          depth: 15,
+          lines: [
+            {
+              rank: 1,
+              score: 25,
+              bound: 'exact',
+              uciMoves: ['e2e4', 'e7e5'],
+              sanMoves: ['e4', 'e5'],
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/coach']}>
+        <CoachPage />
+      </MemoryRouter>,
+    );
+
+    // Pre-move: displays Position Evaluation and What to Think About without spoiling the move by default
+    expect(screen.getByLabelText(/Current position evaluation/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Balanced position/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Play e4$/i })).not.toBeInTheDocument();
+
+    // Player plays 1. e4
+    fireEvent.click(screen.getByRole('button', { name: 'Mock Play e4' }));
+
+    // AI has NOT moved yet — player sees their move assessment and the Opponent Move button
+    expect(stockfishMocks.requestMove).not.toHaveBeenCalled();
+    expect(screen.getAllByText(/Your move e4/i).length).toBeGreaterThan(0);
+    const opponentMoveButtons = screen.getAllByRole('button', { name: /Opponent Move/i });
+    expect(opponentMoveButtons.length).toBeGreaterThan(0);
+
+    // Player clicks Opponent Move -> AI calculates and plays 1...e5
+    fireEvent.click(opponentMoveButtons[0]);
+    expect(stockfishMocks.requestMove).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      stockfishMocks.deferreds[0].resolve('e7e5');
+    });
+
+    // After AI replies, the banner keeps the player's last move grade and notes AI's reply without grading the AI
+    expect(screen.getByText(/Your last move: e4/i)).toBeInTheDocument();
+    expect(screen.getByText(/AI replied e5/i)).toBeInTheDocument();
   });
 });

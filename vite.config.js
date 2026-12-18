@@ -48,7 +48,7 @@ function cspPlugin() {
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' https://fonts.gstatic.com",
           "img-src 'self' data:",
-          "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+          "connect-src 'self' https://*.supabase.co wss://*.supabase.co http://localhost:11434 http://127.0.0.1:11434 https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com",
           "worker-src 'self'",
           "object-src 'none'",
           "base-uri 'none'",
@@ -85,9 +85,23 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(env.VITE_SUPABASE_URL ?? ''),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(env.VITE_SUPABASE_ANON_KEY ?? ''),
+      'import.meta.env.VITE_COACH_EDGE_FUNCTION': JSON.stringify(env.VITE_COACH_EDGE_FUNCTION ?? ''),
+      'import.meta.env.VITE_COACH_VERCEL_API': JSON.stringify(env.VITE_COACH_VERCEL_API ?? ''),
+      'import.meta.env.VITE_ONLINE_BACKEND': JSON.stringify(env.VITE_ONLINE_BACKEND ?? ''),
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version),
       'import.meta.env.VITE_GIT_SHA': JSON.stringify(gitShortSha()),
       'import.meta.env.VITE_BUILD_TIME': JSON.stringify(new Date().toISOString()),
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            three: ['three'],
+            chess: ['chess.js', 'react-chessboard'],
+            supabase: ['@supabase/supabase-js'],
+          },
+        },
+      },
     },
     plugins: [react(), cspPlugin()],
     test: {

@@ -1,0 +1,188 @@
+// Vercel Serverless Function: `/api/coach-chat`
+// Keeps your Anthropic Claude, OpenAI, or Google Gemini API key private in Vercel Environment Variables
+// while serving live AI chess coaching on the same origin (zero Supabase or CORS setup required).
+
+const SYSTEM_PROMPT = `You are the Chess Academy Grandmaster Coach—an insightful, warm, and deeply practical chess teacher who pairs real-time Stockfish engine calculation with classical strategic wisdom (Aron Nimzowitsch's My System, José Raúl Capablanca's Chess Fundamentals, Siegbert Tarrasch, and modern opening, middlegame, and endgame theory).
+
+CRITICAL RULES:
+1. NEVER invent moves or board facts that contradict the verified Stockfish & Board Brief provided to you (use the Exact piece squares, Taken-back move notes, and Verified Simulation of Hypothetical Moves).
+2. If the player asks about a move they just took back (undid) or asks a "what if / why not [move]" hypothetical, directly use the Taken-back Move and Hypothetical Move Simulation sections in the brief to explain what that move does and how the opponent refutes or answers it.
+3. Connect concrete tactics to strategic ideas—for example: "Castling (O-O) neutralizes the current threat on b7 while tucking your king to safety and bringing your rook into the game."
+4. Keep responses concise (2 to 4 short paragraphs or bullet points), clear, and directly actionable for the player.
+5. When Coaching Mode is "Guided Play", warn about threats, explain what to think about, and discuss strategic plans WITHOUT naming the exact top move unless the user explicitly asks "what is the best move?".`;
+
+function parseJsonBody(body) {
+  if (!body) return {};
+  if (typeof body === 'object') return body;
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body);
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim() || '';
+  const openaiKey = process.env.OPENAI_API_KEY?.trim() || '';
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+
+  if (req.method === 'GET') {
+    const provider = anthropicKey
+      ? 'anthropic'
+      : openaiKey
+        ? 'openai'
+        : geminiKey
+          ? 'gemini'
+          : null;
+    return res.status(200).json({
+      ok: true,
+      configured: Boolean(provider),
+      provider,
+    });
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
+
+  try {
+    const { structuredBrief, question, model: requestedModel } = parseJsonBody(req.body);
+    if (!question || typeof question !== 'string' || !question.trim()) {
+      return res.status(400).json({ error: 'Missing question.' });
+    }
+
+    const safeBrief =
+      typeof structuredBrief === 'string' ? structuredBrief.slice(0, 12000) : 'No board brief.';
+    const userPrompt = `Verified Position & Engine Brief:\n${safeBrief}\n\nPlayer question: ${question.trim().slice(0, 600)}`;
+
+    // 1. Prefer Anthropic Claude if ANTHROPIC_API_KEY is configured
+    if (anthropicKey) {
+      const envModel = process.env.ANTHROPIC_MODEL?.trim() || null;
+      const clientModel =
+        typeof requestedModel === 'string' && requestedModel.startsWith('claude-')
+          ? requestedModel
+          : null;
+      const candidateModels = [
+        ...new Set(
+          [
+            envModel,
+            clientModel,
+            'claude-sonnet-4-5',
+            'claude-sonnet-5-5',
+            'claude-haiku-5-5',
+          ].filter(Boolean),
+        ),
+      ];
+
+      let upstreamRes = null;
+      let activeModel = candidateModels[0];
+      let lastErrText = '';
+
+      for (const candidate of candidateModels) {
+        activeModel = candidate;
+        upstreamRes = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': anthropicKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model: candidate,
+            max_tokens: 800,
+            thinking: { type: 'disabled' },
+            system: SYSTEM_PROMPT,
+            messages: [{ role: 'user', content: userPrompt }],
+          }),
+        });
+        if (upstreamRes.ok) break;
+        lastErrText = await upstreamRes.text();
+        if (upstreamRes.status !== 404) break;
+      }
+
+      if (!upstreamRes || !upstreamRes.ok) {
+        throw new Error(`Anthropic upstream error (${upstreamRes?.status ?? 500}): ${lastErrText}`);
+      }
+      const data = await upstreamRes.json();
+      const text =
+        data?.content
+          ?.filter((b) => typeof b.text === 'string')
+          .map((b) => b.text ?? '')
+          .join('\n')
+          .trim() || '';
+      return res.status(200).json({ provider: 'anthropic', model: activeModel, text });
+    }
+
+    // 2. Otherwise use OpenAI if OPENAI_API_KEY is configured
+    if (openaiKey) {
+      const model = process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini';
+      const upstreamRes = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.35,
+          max_tokens: 450,
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: userPrompt },
+          ],
+        }),
+      });
+      if (!upstreamRes.ok) {
+        const errText = await upstreamRes.text();
+        throw new Error(`OpenAI upstream error (${upstreamRes.status}): ${errText}`);
+      }
+      const data = await upstreamRes.json();
+      const text = data?.choices?.[0]?.message?.content?.trim() || '';
+      return res.status(200).json({ provider: 'openai', model, text });
+    }
+
+    // 3. Otherwise use Google Gemini if GEMINI_API_KEY is configured
+    if (geminiKey) {
+      const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const upstreamRes = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.35, maxOutputTokens: 450 },
+        }),
+      });
+      if (!upstreamRes.ok) {
+        const errText = await upstreamRes.text();
+        throw new Error(`Gemini upstream error (${upstreamRes.status}): ${errText}`);
+      }
+      const data = await upstreamRes.json();
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? '')
+          .join('\n')
+          .trim() || '';
+      return res.status(200).json({ provider: 'gemini', model, text });
+    }
+
+    return res.status(501).json({
+      error:
+        'No server LLM key configured. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY in Vercel Project Settings → Environment Variables.',
+    });
+  } catch (err) {
+    return res.status(500).json({
+      error: err instanceof Error ? err.message : 'Internal server error',
+    });
+  }
+}

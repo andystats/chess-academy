@@ -14,6 +14,8 @@ export {
   inspectPosition,
   normalizeMoveToUci,
   selectRelevantStrategyCard,
+  summarizeOpponentReply,
+  summarizePositionEvaluation,
 } from './positionAnalyzer';
 export {
   LLM_PROVIDERS,

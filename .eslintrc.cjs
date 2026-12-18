@@ -17,9 +17,7 @@ module.exports = {
   },
   overrides: [
     {
-      // These modules intentionally export helpers/constants alongside components (shared game-panel
-      // parts; the profile context's provider + hook). Fast Refresh just falls back to a full reload.
-      files: ['src/components/gamePanelParts.jsx', 'src/profile/ProfileContext.jsx'],
+      files: ['src/components/gamePanelParts.jsx', 'src/profile/ProfileContext.jsx', 'api/**/*.js'],
       rules: { 'react-refresh/only-export-components': 'off' },
     },
     {

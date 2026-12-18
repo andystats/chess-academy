@@ -16,11 +16,13 @@ const DEFAULT_WRONG = 'Not quite — look for the move the lesson points to and 
 
 const initialState = {
   fen: START_FEN,
-  status: 'player-turn', // 'player-turn' | 'engine-thinking' | 'over'
+  status: 'player-turn', // 'player-turn' | 'awaiting-engine' | 'engine-thinking' | 'over'
   result: null,
   history: [],
   lastMove: null,
   lastMoveDetail: null,
+  lastPlayerMoveDetail: null,
+  lastEngineMoveDetail: null,
   takenBackDetail: null,
   captured: { white: [], black: [] },
   evaluation: null,
@@ -38,6 +40,8 @@ function reducer(state, action) {
         history: action.history,
         lastMove: null,
         lastMoveDetail: null,
+        lastPlayerMoveDetail: null,
+        lastEngineMoveDetail: null,
         takenBackDetail: null,
         captured: action.captured,
         evaluation: null,
@@ -55,6 +59,14 @@ function reducer(state, action) {
         lastMove: action.lastMove ?? null,
         lastMoveDetail:
           'lastMoveDetail' in action ? action.lastMoveDetail : state.lastMoveDetail,
+        lastPlayerMoveDetail:
+          'lastPlayerMoveDetail' in action
+            ? action.lastPlayerMoveDetail
+            : state.lastPlayerMoveDetail,
+        lastEngineMoveDetail:
+          'lastEngineMoveDetail' in action
+            ? action.lastEngineMoveDetail
+            : state.lastEngineMoveDetail,
         takenBackDetail:
           'takenBackDetail' in action ? action.takenBackDetail : state.takenBackDetail,
         captured: action.captured,
@@ -69,6 +81,8 @@ function reducer(state, action) {
         history: action.history,
         lastMove: action.lastMove ?? null,
         lastMoveDetail: action.lastMoveDetail ?? state.lastMoveDetail,
+        lastPlayerMoveDetail: action.lastPlayerMoveDetail ?? state.lastPlayerMoveDetail,
+        lastEngineMoveDetail: null,
         captured: action.captured,
         evaluation: action.evaluation ?? state.evaluation,
         status: action.status,
@@ -91,7 +105,13 @@ function readEngineReply(reply) {
   return { uci: reply.move ?? null, evaluation: reply.evaluation ?? null };
 }
 
-export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guided = null }) {
+export function useEngineGame({
+  fen,
+  playerSide = 'white',
+  skillLevel = 10,
+  guided = null,
+  manualEngineReply = false,
+}) {
   const { ready, error, requestMove, setStrength, interrupt } = useStockfish(skillLevel);
   const gameRef = useRef(null);
   const runIdRef = useRef(0);
@@ -103,6 +123,7 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
   const playerChar = SIDE_CHAR[playerSide] ?? 'w';
   const config = useMemo(() => levelConfig(skillLevel), [skillLevel]);
   const startFen = fen || START_FEN;
+  const pauseBeforeEngine = Boolean(manualEngineReply) && !isBothSides;
 
   const scheduleEngineMove = useCallback(async () => {
     const myRun = runIdRef.current;
@@ -139,6 +160,7 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
           to: m.to,
           color: m.color === 'b' ? 'black' : 'white',
           prevFen,
+          afterFen: game.fen(),
           byEngine: true,
         };
       } catch {
@@ -153,6 +175,7 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
       captured: capturedPieces(game),
       lastMove,
       lastMoveDetail,
+      lastEngineMoveDetail: lastMoveDetail,
       status: result ? 'over' : 'player-turn',
       result,
       evaluation,
@@ -192,28 +215,37 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
       if (acceptableLans(fenBefore, guided.solution).has(playerLan)) {
         const m = applyMove(game, move);
         const result = gameResult(game);
-        const shouldScheduleEngine = !isBothSides && !result;
+        const engineNeedsTurn = !isBothSides && !result;
+        const playerMoveDetail = {
+          san: m.san,
+          uci: moveToLan(m),
+          from: m.from,
+          to: m.to,
+          color: m.color === 'b' ? 'black' : 'white',
+          prevFen: fenBefore,
+          afterFen: game.fen(),
+          byEngine: false,
+        };
         dispatch({
           type: 'guided-correct',
           fen: game.fen(),
           history: game.history(),
           captured: capturedPieces(game),
           lastMove: { from: m.from, to: m.to },
-          lastMoveDetail: {
-            san: m.san,
-            uci: moveToLan(m),
-            from: m.from,
-            to: m.to,
-            color: m.color === 'b' ? 'black' : 'white',
-            prevFen: fenBefore,
-            byEngine: false,
-          },
-          status: result ? 'over' : shouldScheduleEngine ? 'engine-thinking' : 'player-turn',
+          lastMoveDetail: playerMoveDetail,
+          lastPlayerMoveDetail: playerMoveDetail,
+          status: result
+            ? 'over'
+            : engineNeedsTurn
+              ? pauseBeforeEngine
+                ? 'awaiting-engine'
+                : 'engine-thinking'
+              : 'player-turn',
           result,
           text: guided.explain || 'Correct!',
           evaluation: null,
         });
-        if (shouldScheduleEngine) scheduleEngineMove();
+        if (engineNeedsTurn && !pauseBeforeEngine) scheduleEngineMove();
         return true;
       }
       const misplay = (guided.misplays ?? []).find((mp) => {
@@ -226,7 +258,7 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
       dispatch({ type: 'guided-wrong', text: misplay ? misplay.explain : guided.wrong || DEFAULT_WRONG });
       return false;
     },
-    [guided, isBothSides, scheduleEngineMove],
+    [guided, isBothSides, pauseBeforeEngine, scheduleEngineMove],
   );
 
   const applyPlayerMove = useCallback(
@@ -242,32 +274,55 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
         return false;
       }
       const result = gameResult(game);
-      const shouldScheduleEngine = !isBothSides && !result;
+      const engineNeedsTurn = !isBothSides && !result;
+      const playerMoveDetail = {
+        san: m.san,
+        uci: moveToLan(m),
+        from: m.from,
+        to: m.to,
+        color: m.color === 'b' ? 'black' : 'white',
+        prevFen: fenBefore,
+        afterFen: game.fen(),
+        byEngine: false,
+      };
       dispatch({
         type: 'sync',
         fen: game.fen(),
         history: game.history(),
         captured: capturedPieces(game),
         lastMove: { from: m.from, to: m.to },
-        lastMoveDetail: {
-          san: m.san,
-          uci: moveToLan(m),
-          from: m.from,
-          to: m.to,
-          color: m.color === 'b' ? 'black' : 'white',
-          prevFen: fenBefore,
-          byEngine: false,
-        },
+        lastMoveDetail: playerMoveDetail,
+        lastPlayerMoveDetail: playerMoveDetail,
+        lastEngineMoveDetail: null,
         takenBackDetail: null,
-        status: result ? 'over' : shouldScheduleEngine ? 'engine-thinking' : 'player-turn',
+        status: result
+          ? 'over'
+          : engineNeedsTurn
+            ? pauseBeforeEngine
+              ? 'awaiting-engine'
+              : 'engine-thinking'
+            : 'player-turn',
         result,
         evaluation: null,
       });
-      if (shouldScheduleEngine) scheduleEngineMove();
+      if (engineNeedsTurn && !pauseBeforeEngine) scheduleEngineMove();
       return true;
     },
-    [state.status, state.phase, guided, isBothSides, attemptGuidedMove, scheduleEngineMove],
+    [state.status, state.phase, guided, isBothSides, pauseBeforeEngine, attemptGuidedMove, scheduleEngineMove],
   );
+
+  const triggerEngineMove = useCallback(() => {
+    if (state.status !== 'awaiting-engine') return false;
+    scheduleEngineMove();
+    return true;
+  }, [state.status, scheduleEngineMove]);
+
+  // If the user switches from step-by-step review to auto-reply while an engine turn is waiting, go ahead and play it.
+  useEffect(() => {
+    if (!pauseBeforeEngine && state.status === 'awaiting-engine') {
+      scheduleEngineMove();
+    }
+  }, [pauseBeforeEngine, state.status, scheduleEngineMove]);
 
   const arePiecesDraggable = state.status === 'player-turn';
 
@@ -344,6 +399,8 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
       captured: capturedPieces(game),
       lastMove: null,
       lastMoveDetail: null,
+      lastPlayerMoveDetail: null,
+      lastEngineMoveDetail: null,
       takenBackDetail,
       status: engineToMove ? 'engine-thinking' : 'player-turn',
       result: null,
@@ -372,6 +429,8 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
     history: state.history,
     lastMove: state.lastMove,
     lastMoveDetail: state.lastMoveDetail,
+    lastPlayerMoveDetail: state.lastPlayerMoveDetail,
+    lastEngineMoveDetail: state.lastEngineMoveDetail,
     takenBackDetail: state.takenBackDetail,
     captured: state.captured,
     evaluation: state.evaluation,
@@ -385,6 +444,7 @@ export function useEngineGame({ fen, playerSide = 'white', skillLevel = 10, guid
     onPromotionPieceSelect,
     onSquareClick,
     playMove: applyPlayerMove,
+    triggerEngineMove,
     newGame,
     resign,
     takeBack,

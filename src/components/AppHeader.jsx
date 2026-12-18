@@ -16,6 +16,7 @@ export default function AppHeader() {
           {[
             { to: '/', label: 'Arena', end: true },
             { to: '/coach', label: 'Live Coach' },
+            { to: '/arena/free', label: 'Free Play' },
             { to: '/arena/online', label: 'Online' },
           ].map((item) => (
             <NavLink

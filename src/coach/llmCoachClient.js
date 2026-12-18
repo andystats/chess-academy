@@ -13,6 +13,12 @@ export const LLM_PROVIDERS = Object.freeze([
     defaultModel: 'stockfish-nimzo-hybrid',
   },
   {
+    id: 'vercel-api',
+    label: 'Hosted Cloud Coach (Vercel /api/coach-chat)',
+    requiresKey: false,
+    defaultModel: 'claude-sonnet-4-5',
+  },
+  {
     id: 'ollama',
     label: 'Local Ollama (http://localhost:11434 — Offline & Free)',
     requiresKey: false,
@@ -21,7 +27,7 @@ export const LLM_PROVIDERS = Object.freeze([
   },
   {
     id: 'supabase-edge',
-    label: 'Hosted Cloud Coach (Supabase Edge Function Proxy)',
+    label: 'Legacy Cloud Coach (Supabase Edge Function Proxy)',
     requiresKey: false,
     defaultModel: 'claude-sonnet-4-5',
   },
@@ -48,8 +54,23 @@ export const LLM_PROVIDERS = Object.freeze([
   },
 ]);
 
+function isVercelHostedBrowser() {
+  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.github.io')) return false;
+  return host.endsWith('.vercel.app') || !isRealtimeConfigured;
+}
+
 function envDefaultSettings() {
   const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+  if (env.VITE_COACH_VERCEL_API === 'true' || isVercelHostedBrowser()) {
+    return {
+      provider: 'vercel-api',
+      apiKey: '',
+      model: 'claude-sonnet-4-5',
+      endpoint: '',
+    };
+  }
   if (env.VITE_COACH_EDGE_FUNCTION === 'true' && isRealtimeConfigured) {
     return {
       provider: 'supabase-edge',
@@ -197,7 +218,10 @@ export function formatStructuredBriefForPrompt(
   return [
     `FEN: ${brief.fen}`,
     piecesLine,
-    `Side to move: ${facts.sideLabel} (Move ${facts.moveNumber}, Phase: ${facts.phase})`,
+    `Side to move: ${facts.sideLabel} (Move ${facts.moveNumber}, Phase: ${facts.phase})${brief.awaitingOpponent ? ' — Player just moved and paused before letting the AI opponent reply' : ''}`,
+    brief.evaluation?.hasScore
+      ? `Position evaluation (from player's perspective): ${brief.evaluation.scoreLabel} (${brief.evaluation.headline})`
+      : null,
     `Move history to this board: ${history.slice(-14).join(' ') || 'Game start'}`,
     `Coaching mode: ${coachingMode === 'guided' ? 'Guided Play (do NOT spoil the exact best move unless the player explicitly asks for the move)' : 'Live Coach (explain optimal moves and why)'}`,
     `Opponent threats if ${facts.sideLabel} passes: ${threatsSummary}`,
@@ -388,6 +412,43 @@ export async function askCoachCompanion({
     conversationHistory,
   });
   const userPrompt = `Verified Position & Engine Brief:\n${structuredBrief}\n\nPlayer question: ${question}`;
+
+  if (settings.provider === 'vercel-api') {
+    const response = await fetch('/api/coach-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        structuredBrief,
+        question,
+        coachingMode,
+        model: settings.model || 'claude-sonnet-4-5',
+      }),
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok || data?.error) {
+      throw new Error(
+        data?.error ||
+          `Vercel Cloud Coach (/api/coach-chat) returned ${response.status}. Add ANTHROPIC_API_KEY in Vercel Settings or use Built-in / Ollama.`,
+      );
+    }
+    return {
+      provider: 'vercel-api',
+      text: data?.text || 'No response returned from Vercel Cloud Coach.',
+      principles: brief?.strategyCard?.principles?.slice(0, 2) ?? [],
+      citation: brief?.strategyCard?.citation?.label ?? null,
+      followUps: [
+        'What is the opponent threatening right now?',
+        'Why is the top engine move better than my alternative?',
+        'What is the long-term plan in this pawn structure?',
+      ],
+    };
+  }
 
   if (settings.provider === 'supabase-edge') {
     if (!supabase) {
