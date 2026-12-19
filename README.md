@@ -43,7 +43,7 @@ In `/coach`, two dedicated **Stockfish 10 WASM** Web Workers run in parallel:
 - **Takeback Memory & Hypothetical Move Simulator:**
   - **Takeback Context (`lastTakenBackReview`):** Undoing a move records the undone move and the engine’s refutation so asking *"Why did I have to take back my last move?"* gets a concrete answer.
   - **Hypothetical Simulator (`analyzeHypotheticalMoves`):** Parses candidate moves from natural-language questions (*"What if I play Bc4?"*, *"Why not Nxd5?"*), plays them on a cloned `chess.js` instance, and checks SEE-verified opponent replies before sending the brief to Claude.
-- **Cloud Claude Proxy (`api/coach-chat.js`):** Proxies structured board briefs (including an explicit piece-to-square coordinate map and 3-turn Q&A memory) to **Anthropic Claude** (`claude-sonnet-4-6` with automatic fallback to `claude-haiku-4-5`, plus 30 req/hr per-IP rate limiting via Upstash Redis).
+- **Cloud Claude Proxy (`api/coach-chat.js`):** Proxies structured board briefs (including an explicit piece-to-square coordinate map and 3-turn Q&A memory) to **Anthropic Claude** (`claude-sonnet-5-5` with automatic fallback to `claude-sonnet-4-6` / `claude-haiku-4-5`, plus 30 req/hr per-IP rate limiting via Upstash Redis).
 
 ---
 

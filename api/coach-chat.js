@@ -12,7 +12,7 @@ CRITICAL RULES:
 5. When Coaching Mode is "Guided Play", warn about threats, explain what to think about, and discuss strategic plans WITHOUT naming the exact top move unless the user explicitly asks "what is the best move?".`;
 
 const RATE_LIMIT_PER_HOUR = 30;
-const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-6';
+const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
 
 // Anthropic retired claude-sonnet-4-5 on Nov 30, 2026; remap any cached/legacy IDs so we never
 // hit Anthropic with a 404 retired-model request.
@@ -135,6 +135,7 @@ export default async function handler(req, res) {
             envModel,
             clientModel,
             DEFAULT_CLAUDE_MODEL,
+            'claude-sonnet-4-6',
             'claude-haiku-4-5',
           ].filter(Boolean),
         ),

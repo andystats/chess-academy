@@ -15,7 +15,7 @@ export const LLM_PROVIDERS = Object.freeze([
     id: 'vercel-api',
     label: 'Hosted Cloud Coach (Vercel /api/coach-chat)',
     requiresKey: false,
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-sonnet-5-5',
   },
   {
     id: 'ollama',
@@ -28,7 +28,7 @@ export const LLM_PROVIDERS = Object.freeze([
     id: 'anthropic',
     label: 'Anthropic Claude API (Direct / BYOK)',
     requiresKey: true,
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-sonnet-5-5',
     placeholderKey: 'sk-ant-...',
   },
   {
@@ -59,7 +59,7 @@ function envDefaultSettings() {
     return {
       provider: 'vercel-api',
       apiKey: '',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
       endpoint: '',
     };
   }
@@ -83,7 +83,7 @@ function envDefaultSettings() {
     return {
       provider: 'anthropic',
       apiKey: env.VITE_ANTHROPIC_API_KEY,
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
       endpoint: '',
     };
   }
@@ -107,7 +107,7 @@ export function loadLlmSettings() {
     }
     const nextModel =
       typeof parsed.model === 'string' && parsed.model.startsWith('claude-sonnet-4-5')
-        ? 'claude-sonnet-4-6'
+        ? 'claude-sonnet-5-5'
         : parsed.model;
     return {
       ...defaults,
@@ -417,7 +417,7 @@ export async function askCoachCompanion({
         model:
           settings.model && !settings.model.startsWith('claude-sonnet-4-5')
             ? settings.model
-            : 'claude-sonnet-4-6',
+            : 'claude-sonnet-5-5',
       }),
     });
     let data = null;
@@ -525,11 +525,11 @@ export async function askCoachCompanion({
     if (!settings.apiKey?.trim()) {
       throw new Error('Please add your Anthropic API key in Coach Settings, or switch to Local Ollama / Built-in Coach.');
     }
-    const rawPreferred = settings.model || 'claude-sonnet-4-6';
+    const rawPreferred = settings.model || 'claude-sonnet-5-5';
     const preferred = rawPreferred.startsWith('claude-sonnet-4-5')
-      ? 'claude-sonnet-4-6'
+      ? 'claude-sonnet-5-5'
       : rawPreferred;
-    const candidateModels = [...new Set([preferred, 'claude-sonnet-4-6', 'claude-haiku-4-5'])];
+    const candidateModels = [...new Set([preferred, 'claude-sonnet-5-5', 'claude-haiku-4-5'])];
     let response = null;
     for (const model of candidateModels) {
       response = await fetch('https://api.anthropic.com/v1/messages', {
