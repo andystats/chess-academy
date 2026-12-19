@@ -75,8 +75,42 @@ describe('api/coach-chat Vercel AI Coach serverless function', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatchObject({
       provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
       text: 'Look to control d4 and castle kingside.',
     });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('automatically upgrades retired claude-sonnet-4-5 requests to claude-sonnet-4-6 without sending a 404 call', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-test-key';
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      const sent = JSON.parse(init.body);
+      expect(sent.model).toBe('claude-sonnet-4-6');
+      expect(sent.thinking).toBeUndefined();
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          content: [{ type: 'text', text: 'Upgraded cleanly.' }],
+        }),
+      };
+    });
+
+    const res = mockRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          question: 'Test legacy cached model',
+          structuredBrief: 'FEN: start',
+          model: 'claude-sonnet-4-5',
+        },
+      },
+      res,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.model).toBe('claude-sonnet-4-6');
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });

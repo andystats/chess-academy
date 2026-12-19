@@ -12,6 +12,19 @@ CRITICAL RULES:
 5. When Coaching Mode is "Guided Play", warn about threats, explain what to think about, and discuss strategic plans WITHOUT naming the exact top move unless the user explicitly asks "what is the best move?".`;
 
 const RATE_LIMIT_PER_HOUR = 30;
+const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-6';
+
+// Anthropic retired claude-sonnet-4-5 on Nov 30, 2026; remap any cached/legacy IDs so we never
+// hit Anthropic with a 404 retired-model request.
+function normalizeClaudeModel(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('claude-')) return null;
+  if (trimmed.startsWith('claude-sonnet-4-5') || trimmed.startsWith('claude-3-')) {
+    return DEFAULT_CLAUDE_MODEL;
+  }
+  return trimmed;
+}
 
 function parseJsonBody(body) {
   if (!body) return {};
@@ -114,20 +127,15 @@ export default async function handler(req, res) {
 
     // 1. Prefer Anthropic Claude if ANTHROPIC_API_KEY is configured
     if (anthropicKey) {
-      const envModel = process.env.ANTHROPIC_MODEL?.trim() || null;
-      const clientModel =
-        typeof requestedModel === 'string' && requestedModel.startsWith('claude-')
-          ? requestedModel
-          : null;
+      const envModel = normalizeClaudeModel(process.env.ANTHROPIC_MODEL);
+      const clientModel = normalizeClaudeModel(requestedModel);
       const candidateModels = [
         ...new Set(
           [
             envModel,
             clientModel,
-            'claude-sonnet-4-5',
+            DEFAULT_CLAUDE_MODEL,
             'claude-haiku-4-5',
-            'claude-sonnet-5-5',
-            'claude-haiku-5-5',
           ].filter(Boolean),
         ),
       ];
@@ -148,7 +156,6 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             model: candidate,
             max_tokens: 800,
-            thinking: { type: 'disabled' },
             system: SYSTEM_PROMPT,
             messages: [{ role: 'user', content: userPrompt }],
           }),
