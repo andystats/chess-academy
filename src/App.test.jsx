@@ -122,6 +122,7 @@ describe('application routes', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Now with a Sudoku academy' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudoku' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'skip the basics' })).toHaveAttribute('href', '/sudoku/learn/locked');
+    expect(screen.getByRole('link', { name: /Get the app/ })).toHaveAttribute('href', 'https://sudoku-balsakhi.vercel.app/');
 
     fireEvent.click(screen.getByRole('link', { name: /^Easy\s*Play/ }));
     expect(await screen.findByRole('heading', { level: 1, name: /^Easy/ })).toBeInTheDocument();

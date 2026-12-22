@@ -50,7 +50,23 @@ export default function App() {
                 <Route path="/arena/online" element={<OnlineLobbyPage />} />
                 <Route path="/play/:gameId" element={<OnlinePlayPage />} />
                 <Route path="/arena/scenario/*" element={<ScenarioPage />} />
-                <Route path="/sudoku" element={<SudokuPage />} />
+                <Route
+                  path="/sudoku"
+                  element={(
+                    <SudokuPage>
+                      {/* The installable app is its own site: installing from here would install the whole academy. */}
+                      <a
+                        href="https://sudoku-balsakhi.vercel.app/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-6 flex min-h-[3.5rem] w-full items-center justify-center bg-foreground px-4 text-base font-bold text-white hover:bg-accent-yellow hover:text-foreground"
+                      >
+                        Get the app: Sudoku Balsakhi
+                      </a>
+                      <p className="mt-2 text-sm leading-6 text-gray-600">Free, and works offline. The app keeps its own progress.</p>
+                    </SudokuPage>
+                  )}
+                />
                 <Route path="/sudoku/archive" element={<SudokuArchivePage />} />
                 <Route path="/sudoku/play/:puzzleId" element={<SudokuPlayPage />} />
                 <Route path="/sudoku/learn/:tacticId" element={<SudokuLessonPage />} />
