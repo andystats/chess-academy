@@ -2,14 +2,16 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import clsx from 'clsx';
 import SudokuBoard from '../components/SudokuBoard.jsx';
+import SudokuCelebration from '../components/SudokuCelebration.jsx';
 import SudokuCoach, { SudokuTacticList } from '../components/SudokuCoach.jsx';
 import SudokuLayout from '../components/SudokuLayout.jsx';
 import SudokuPad from '../components/SudokuPad.jsx';
+import { shortDate } from '../sudoku/daily.js';
 import { CELLS, computeCandidates, findConflicts } from '../sudoku/grid.js';
 import { createGame, findMistakes, gameReducer, isSolved, shownMarks, toSave } from '../sudoku/game.js';
 import { LEVELS, TACTICS, getTactic, levelIndex } from '../sudoku/guide.js';
 import { getPuzzle, puzzleAfter } from '../sudoku/library.js';
-import { loadGame, saveGame } from '../sudoku/saves.js';
+import { loadGame, loadGrading, saveGame, saveGrading } from '../sudoku/saves.js';
 import { analyze } from '../sudoku/tactics.js';
 import { useBoardKeys } from '../sudoku/useBoardKeys.js';
 import NotFoundPage from './NotFoundPage.jsx';
@@ -44,6 +46,8 @@ function SudokuGame({ puzzle }) {
   const [selected, setSelected] = useState(() => CELLS.find((cell) => !game.values[cell]) ?? 0);
   const [walk, setWalk] = useState(null); // { move, stage, values, struck }
   const [note, setNote] = useState(null);
+  const [grading, setGrading] = useState(loadGrading);
+  const [won, setWon] = useState(false); // solved just now, by playing: cue the duck
   const actionRef = useRef(null);
 
   const { values, struck } = game;
@@ -88,11 +92,17 @@ function SudokuGame({ puzzle }) {
 
   const act = (action) => {
     setNote(null);
+    // Revealing the whole answer is not a win, and undo or reset sends the duck home.
+    setWon(!solved && action.type !== 'reveal' && isSolved(gameReducer(game, action)));
     dispatch(action);
   };
   const enterDigit = (digit, shift = false) => {
     const marking = (mode === 'candidate') !== shift; // Shift borrows the other mode for one key
-    act({ type: marking ? 'mark' : 'enter', cell: selected, digit });
+    act({ type: marking ? 'mark' : 'enter', cell: selected, digit, graded: grading });
+  };
+  const toggleGrading = () => {
+    saveGrading(!grading);
+    setGrading(!grading);
   };
   const undo = () => act({ type: 'undo' });
   const erase = () => act({ type: 'erase', cell: selected });
@@ -129,9 +139,11 @@ function SudokuGame({ puzzle }) {
     act({ type: 'reset' });
     setSeconds(0);
   };
-  const goToNew = () => navigate(`/sudoku/play/${puzzleAfter(puzzle).id}`);
+  const next = useMemo(() => puzzleAfter(puzzle), [puzzle]);
+  const goToNext = () => navigate(`/sudoku/play/${next.id}`);
 
-  const levelLabel = LEVELS.find(({ id }) => id === puzzle.level).label;
+  const labelOf = (level) => LEVELS.find(({ id }) => id === level).label;
+  const nextLabel = `Next: ${labelOf(next.level)}${next.number === puzzle.number ? '' : `, ${shortDate(next.number)}`}`;
   const tactics = TACTICS.filter(({ level }) => levelIndex(level) <= levelIndex(puzzle.level));
   const simplest = moves && TACTICS.find(({ id }) => moves[id].length > 0);
   const view = coaching ? 'coach' : mode;
@@ -166,7 +178,7 @@ function SudokuGame({ puzzle }) {
   return (
     <SudokuLayout
       back={{ to: '/sudoku', label: 'Sudoku' }}
-      title={`${levelLabel} ${puzzle.number}`}
+      title={<>{labelOf(puzzle.level)} <span className="whitespace-nowrap font-medium text-gray-500">{shortDate(puzzle.number)}</span></>}
       aside={(
         <>
           <button
@@ -185,7 +197,8 @@ function SudokuGame({ puzzle }) {
               { label: 'Reveal cell', disabled: !ticking, run: () => act({ type: 'reveal', cells: [selected] }) },
               { label: 'Reveal puzzle', disabled: !ticking, run: () => act({ type: 'reveal', cells: CELLS }) },
               { label: 'Start over', run: reset },
-              { label: 'New puzzle', run: goToNew },
+              { label: nextLabel, run: goToNext },
+              { label: 'Archive', run: () => navigate('/sudoku/archive') },
             ]}
           />
         </>
@@ -199,11 +212,13 @@ function SudokuGame({ puzzle }) {
             selected={selected}
             onSelect={setSelected}
             conflicts={conflicts}
+            solution={grading ? game.solution : null}
             wrong={game.wrong}
             revealed={game.revealed}
             stage={stage}
             hidden={paused}
           />
+          {won && <SudokuCelebration />}
           {paused && (
             <button type="button" onClick={() => setPaused(false)} className="absolute inset-0 z-10 font-display text-3xl font-extrabold uppercase tracking-tight hover:bg-accent-yellow">
               Resume
@@ -219,7 +234,7 @@ function SudokuGame({ puzzle }) {
             actionRef={actionRef}
             title={formatTime(seconds)}
             text={game.helped ? 'With a little help.' : 'All on your own.'}
-            action={{ label: 'New puzzle', run: goToNew }}
+            action={{ label: nextLabel, run: goToNext }}
           />
         </>
       ) : (
@@ -254,16 +269,25 @@ function SudokuGame({ puzzle }) {
           ) : (
             <>
               <SudokuPad marking={mode === 'candidate'} onDigit={(digit) => enterDigit(digit)} onErase={erase} onUndo={undo} canUndo={game.past.length > 0} counts={counts} />
-              <label className={clsx('mt-2 flex min-h-[2.75rem] w-fit cursor-pointer items-center gap-2.5 text-sm font-semibold', mode === 'normal' && 'invisible')}>
-                <input type="checkbox" checked={game.auto} onChange={() => act({ type: 'toggle-auto' })} className="h-5 w-5 accent-foreground" />
-                Auto candidates
-              </label>
+              <div className="mt-2 flex flex-wrap justify-between gap-x-6">
+                <Toggle label="Show right or wrong" checked={grading} onChange={toggleGrading} />
+                <Toggle label="Auto candidates" checked={game.auto} onChange={() => act({ type: 'toggle-auto' })} className={mode === 'normal' && 'invisible'} />
+              </div>
               <p role="status" className="min-h-[1.5rem] text-sm leading-6 text-gray-700">{note}</p>
             </>
           )}
         </div>
       )}
     />
+  );
+}
+
+function Toggle({ label, checked, onChange, className }) {
+  return (
+    <label className={clsx('flex min-h-[2.75rem] cursor-pointer items-center gap-2 text-sm font-semibold', className)}>
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-5 w-5 accent-foreground" />
+      {label}
+    </label>
   );
 }
 

@@ -3,17 +3,20 @@
 // tactic. Every puzzle is made here from a seeded random grid, has exactly one solution, and is
 // graded by the same solver that powers the coach. The seed makes the output reproducible.
 //
-// Run: npm run build-sudoku   (only needed when the tactics or the counts below change)
+// Puzzle N on each shelf is the daily puzzle for day N, so the script only ever appends: puzzles and
+// lessons that are already published stay exactly as they are. To add more days, raise PER_LEVEL.
+//
+// Run: npm run build-sudoku
 
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { CELLS, gridToString, solveAll } from '../src/sudoku/grid.js';
 import { LEVELS, levelForTactics } from '../src/sudoku/guide.js';
 import { TACTIC_ORDER, findMoves, solveWithTactics } from '../src/sudoku/tactics.js';
 
-const PER_LEVEL = 60;
+const PER_LEVEL = 434; // through 31 December 2027 (see src/sudoku/daily.js)
 const SEED = 20261222;
-// What-if puzzles are rare in the wild, so hold a few expert places for them.
-const WHAT_IF_PLACES = 8;
+// What-if puzzles are rare in the wild, so hold a share of the expert places for them.
+const WHAT_IF_SHARE = 0.13;
 // Easy puzzles keep more clues; the others are thinned as far as they will go.
 const EASY_CLUES = [36, 40];
 
@@ -31,7 +34,14 @@ const LESSON_PLANS = {
   'what-if': ['What if', 'What if', 'What if', 'What if'],
 };
 
-let state = SEED;
+const LIBRARY = new URL('../src/sudoku/library.json', import.meta.url);
+const published = existsSync(LIBRARY) ? JSON.parse(readFileSync(LIBRARY, 'utf8')) : null;
+const publishedCount = published ? published.puzzles.easy.length : 0;
+const batchSize = PER_LEVEL - publishedCount;
+const publishedGrids = new Set(Object.values(published?.puzzles ?? {}).flat().map(({ grid }) => grid));
+const whatIfPlaces = Math.round(batchSize * WHAT_IF_SHARE);
+
+let state = SEED + publishedCount;
 function random() {
   state = (state + 0x6d2b79f5) | 0;
   let t = Math.imul(state ^ (state >>> 15), 1 | state);
@@ -64,7 +74,7 @@ function carve(solution, minClues) {
 
 const shelves = Object.fromEntries(LEVELS.map(({ id }) => [id, []]));
 const samples = Object.fromEntries(TACTIC_ORDER.map((id) => [id, []]));
-const isFull = () => Object.values(shelves).every((shelf) => shelf.length >= PER_LEVEL);
+const isFull = () => Object.values(shelves).every((shelf) => shelf.length >= batchSize);
 const planFor = (tactic, title) => LESSON_PLANS[tactic].filter((name) => name === title).length;
 
 // Lower is a cleaner teaching position. Null means "do not use it".
@@ -90,10 +100,10 @@ function sampleCost(tactic, { values, struck, cands, move }) {
 }
 
 let attempts = 0;
-while (!isFull() || TACTIC_ORDER.some((id) => LESSON_PLANS[id].some((title) => samples[id].filter((s) => s.title === title).length < 3 * planFor(id, title)))) {
+while (!isFull() || (!published && TACTIC_ORDER.some((id) => LESSON_PLANS[id].some((title) => samples[id].filter((s) => s.title === title).length < 3 * planFor(id, title))))) {
   attempts += 1;
   const [solution] = solveAll(CELLS.map(() => 0), 1, shuffle);
-  const wantEasy = shelves.easy.length < PER_LEVEL && attempts % 4 === 0;
+  const wantEasy = shelves.easy.length < batchSize && attempts % 4 === 0;
   const puzzle = carve(solution, wantEasy ? EASY_CLUES[0] + Math.floor(random() * (EASY_CLUES[1] - EASY_CLUES[0] + 1)) : 22);
 
   const best = {};
@@ -117,20 +127,18 @@ while (!isFull() || TACTIC_ORDER.some((id) => LESSON_PLANS[id].some((title) => s
   const level = levelForTactics(used);
   if (level === 'easy' && !wantEasy) continue; // thin easy puzzles are a slog, not a warm-up
   const reserved = level === 'expert' && !used.includes('what-if')
-    ? Math.max(0, WHAT_IF_PLACES - shelves.expert.filter(({ needs }) => needs.includes('what-if')).length)
+    ? Math.max(0, whatIfPlaces - shelves.expert.filter(({ needs }) => needs.includes('what-if')).length)
     : 0;
-  if (shelves[level].length < PER_LEVEL - reserved) {
+  if (shelves[level].length < batchSize - reserved && !publishedGrids.has(gridToString(puzzle))) {
     shelves[level].push({ grid: gridToString(puzzle), needs: used.filter((id) => levelForTactics([id]) !== 'easy') });
   }
 }
 
-// Each shelf climbs: fewer kinds of tactic first, then fewer clues.
 const clueCount = ({ grid }) => 81 - (grid.match(/0/g)?.length ?? 0);
-for (const shelf of Object.values(shelves)) {
-  shelf.sort((a, b) => a.needs.length - b.needs.length || clueCount(b) - clueCount(a));
-}
+// Shuffled, because the rarer kinds finish last and would otherwise bunch up on the final days.
+for (const id of Object.keys(shelves)) shelves[id] = [...(published?.puzzles[id] ?? []), ...shuffle(shelves[id])];
 
-const lessons = Object.fromEntries(TACTIC_ORDER.map((tactic) => {
+const lessons = published?.lessons ?? Object.fromEntries(TACTIC_ORDER.map((tactic) => {
   const pool = samples[tactic].sort((a, b) => a.cost - b.cost);
   return [tactic, LESSON_PLANS[tactic].map((title) => {
     const [picked] = pool.splice(pool.findIndex((sample) => sample.title === title), 1);
@@ -145,7 +153,7 @@ const lessons = Object.fromEntries(TACTIC_ORDER.map((tactic) => {
 const lines = (items) => items.map((item) => `    ${JSON.stringify(item)}`).join(',\n');
 const section = (groups) => Object.entries(groups).map(([id, items]) => `  ${JSON.stringify(id)}: [\n${lines(items)}\n  ]`).join(',\n');
 writeFileSync(
-  new URL('../src/sudoku/library.json', import.meta.url),
+  LIBRARY,
   `{"puzzles": {\n${section(shelves)}\n},\n"lessons": {\n${section(lessons)}\n}}\n`,
 );
 

@@ -7,7 +7,7 @@ import SudokuLayout from '../components/SudokuLayout.jsx';
 import SudokuPad from '../components/SudokuPad.jsx';
 import { CELLS, cellName, computeCandidates, has, solveAll } from '../sudoku/grid.js';
 import { TACTICS, getTactic } from '../sudoku/guide.js';
-import { lessonPositions, nextPuzzle } from '../sudoku/library.js';
+import { getPuzzle, lessonPositions, puzzleNeeding, today } from '../sudoku/library.js';
 import { markLessonDone } from '../sudoku/saves.js';
 import { findMoves } from '../sudoku/tactics.js';
 import { useBoardKeys } from '../sudoku/useBoardKeys.js';
@@ -98,7 +98,7 @@ function SudokuLesson({ tactic }) {
   }
   const firstStage = isExample ? -1 : 0;
   const title = trying ? 'Your turn' : (found && 'You found it') || (stage === -1 ? 'The idea' : move.title);
-  const practice = nextPuzzle(tactic.level === 'easy' ? ({ level }) => level === 'easy' : ({ needs }) => needs.includes(tactic.id));
+  const practice = tactic.level === 'easy' ? getPuzzle(`easy-${today()}`) : puzzleNeeding(tactic.id);
 
   return (
     <SudokuLayout

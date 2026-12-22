@@ -74,7 +74,8 @@ export function gameReducer(game, action) {
   switch (action.type) {
     case 'enter':
       if (isLocked(game, cell)) return game;
-      return setValue(game, cell, game.values[cell] === digit ? 0 : digit);
+      // With right/wrong colors on, every entry is a check, so it counts as help.
+      return { ...setValue(game, cell, game.values[cell] === digit ? 0 : digit), helped: game.helped || Boolean(action.graded) };
     case 'mark': {
       if (isLocked(game, cell) || game.values[cell]) return game;
       if (!game.auto) return edit(game, { manual: replaceAt(game.manual, cell, game.manual[cell] ^ bit(digit)) });

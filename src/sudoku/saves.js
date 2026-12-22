@@ -2,6 +2,7 @@
 // storage can be blocked in private mode and the game should still play.
 
 const NS = 'chess-academy:sudoku';
+const GRADING_KEY = `${NS}:show-right-wrong`;
 const LESSONS_KEY = `${NS}:lessons`;
 const saveKey = (puzzleId) => `${NS}:game:${puzzleId}`;
 
@@ -35,6 +36,10 @@ export function puzzleStatus(puzzle) {
   if (!save) return 'new';
   return save.solved ? 'solved' : 'started';
 }
+
+/** Whether numbers turn green or red as they go in. A preference, so it carries across puzzles. */
+export const loadGrading = () => read(GRADING_KEY) === true;
+export const saveGrading = (on) => write(GRADING_KEY, on);
 
 export function loadLessonsDone() {
   const done = read(LESSONS_KEY);

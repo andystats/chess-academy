@@ -243,6 +243,61 @@
     animation-delay: -0.73s;
   }
 
+  /* Sudoku win: square confetti, and the duck's walk. He faces left, so he enters from the right,
+     hops, turns around and leaves. Path and waddle are separate so the steps stay in rhythm. */
+  @keyframes sudoku-confetti-fall {
+    0% { transform: translate(0, -10cqw) rotate(0deg); opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translate(var(--drift), 104cqw) rotate(var(--spin)); opacity: 0; }
+  }
+  .sudoku-confetti {
+    position: absolute;
+    top: 0;
+    aspect-ratio: 1;
+    opacity: 0;
+    animation: sudoku-confetti-fall 2.5s linear both;
+  }
+
+  @keyframes sudoku-duck-path {
+    0% { transform: translateX(104cqw) scaleX(1); }
+    42% { transform: translateX(26cqw) scaleX(1); }
+    46% { transform: translate(26cqw, -9cqw) scaleX(1); }
+    50% { transform: translate(26cqw, 0) scaleX(1); }
+    54% { transform: translate(26cqw, -9cqw) scaleX(-1); }
+    58% { transform: translateX(26cqw) scaleX(-1); }
+    100% { transform: translateX(104cqw) scaleX(-1); }
+  }
+  .sudoku-duck-path {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 30%;
+    animation: sudoku-duck-path 5s linear both;
+  }
+  @keyframes sudoku-duck-waddle {
+    0%, 100% { transform: rotate(-7deg); }
+    50% { transform: rotate(7deg) translateY(-3%); }
+  }
+  .sudoku-duck-waddle {
+    transform-origin: 50% 100%;
+    animation: sudoku-duck-waddle 0.42s ease-in-out infinite;
+  }
+
+  /* Without motion there is no confetti, and the duck simply stands there looking pleased. */
+  @media (prefers-reduced-motion: reduce) {
+    .sudoku-confetti {
+      display: none;
+    }
+    .sudoku-duck-path {
+      left: auto;
+      right: 0;
+      animation: none;
+    }
+    .sudoku-duck-waddle {
+      animation: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .salon-boil-ink,
     .salon-boil-wash,

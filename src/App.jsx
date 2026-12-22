@@ -18,6 +18,7 @@ import VersionStamp from './components/VersionStamp.jsx';
 
 // Sudoku is a side room with its own engine and puzzle library, so chess visitors don't download it.
 const SudokuPage = lazy(() => import('./routes/SudokuPage.jsx'));
+const SudokuArchivePage = lazy(() => import('./routes/SudokuArchivePage.jsx'));
 const SudokuPlayPage = lazy(() => import('./routes/SudokuPlayPage.jsx'));
 const SudokuLessonPage = lazy(() => import('./routes/SudokuLessonPage.jsx'));
 
@@ -50,6 +51,7 @@ export default function App() {
                 <Route path="/play/:gameId" element={<OnlinePlayPage />} />
                 <Route path="/arena/scenario/*" element={<ScenarioPage />} />
                 <Route path="/sudoku" element={<SudokuPage />} />
+                <Route path="/sudoku/archive" element={<SudokuArchivePage />} />
                 <Route path="/sudoku/play/:puzzleId" element={<SudokuPlayPage />} />
                 <Route path="/sudoku/learn/:tacticId" element={<SudokuLessonPage />} />
                 <Route

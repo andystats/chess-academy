@@ -29,6 +29,11 @@ function cellBackground({ stage, cell, selected, values, given, inUnit }) {
   return given ? 'bg-gray-100' : 'bg-white';
 }
 
+function numberColor({ graded, isRight, isRevealed }) {
+  if (graded) return isRight ? 'text-green-700' : 'text-red-600';
+  return isRevealed ? 'text-accent-teal' : 'text-brand-600';
+}
+
 // Centers of the small numbers inside a cell, in board units (one cell = 10).
 const markPoint = ({ cell, digit }) => ({
   x: colOf(cell) * 10 + 2.1 + ((digit - 1) % 3) * 2.9,
@@ -67,10 +72,11 @@ function ChainLinks({ links }) {
 }
 
 /**
- * The 9x9 board. `marks` are the pencil-mark masks to show. Passing a walkthrough `stage` swaps the
+ * The 9x9 board. `marks` are the pencil-mark masks to show. Passing the `solution` colors the
+ * player's numbers green or red. Passing a walkthrough `stage` swaps the
  * usual selection highlights for the coach's.
  */
-function SudokuBoard({ values, givens, marks, selected = null, onSelect, conflicts, wrong = [], revealed = [], stage = null, hidden = false }) {
+function SudokuBoard({ values, givens, marks, selected = null, onSelect, conflicts, solution = null, wrong = [], revealed = [], stage = null, hidden = false }) {
   const litCells = new Set((stage?.units ?? []).flatMap((unit) => UNITS[unit]));
   const ghosts = new Map((stage?.ghosts ?? []).map(({ cell, digit }) => [cell, digit]));
   const markTones = new Map((stage?.marks ?? []).map(({ cell, digit, tone }) => [cell * 10 + digit, tone]));
@@ -96,12 +102,15 @@ function SudokuBoard({ values, givens, marks, selected = null, onSelect, conflic
               const value = values[cell];
               const given = givens[cell] !== 0;
               const ghost = value ? undefined : ghosts.get(cell);
-              const isWrong = wrong.includes(cell);
+              const graded = solution !== null && value !== 0 && !given;
+              const isRight = graded && value === solution[cell];
+              const isWrong = wrong.includes(cell) || (graded && !isRight);
               const cellMarks = !value && !ghost ? digitsIn(marks[cell]) : [];
               const label = [
                 cellName(cell),
                 hidden ? 'hidden' : value || (ghost && `proposed ${ghost}`) || (cellMarks.length > 0 ? `pencil marks ${cellMarks.join(' ')}` : 'empty'),
                 given && 'given',
+                isRight && 'correct',
                 isWrong && 'incorrect',
                 !isWrong && conflicts?.has(cell) && 'repeated',
               ].filter(Boolean).join(', ');
@@ -125,7 +134,7 @@ function SudokuBoard({ values, givens, marks, selected = null, onSelect, conflic
                       className={clsx(
                         'font-display',
                         given ? 'font-bold text-foreground' : 'font-medium',
-                        !given && !ghost && (revealed.includes(cell) ? 'text-accent-teal' : 'text-brand-600'),
+                        !given && !ghost && numberColor({ graded, isRight, isRevealed: revealed.includes(cell) }),
                         ghost && 'text-accent-orange',
                       )}
                       style={{ fontSize: '6.6cqw' }}

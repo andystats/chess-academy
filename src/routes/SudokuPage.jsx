@@ -1,12 +1,17 @@
 import { Link } from 'react-router-dom';
 import SudokuSidecar from '../components/SudokuSidecar.jsx';
+import { formatDay } from '../sudoku/daily.js';
 import { LEVELS, TACTICS } from '../sudoku/guide.js';
-import { nextPuzzle, puzzlesAt } from '../sudoku/library.js';
+import { puzzlesOn, today } from '../sudoku/library.js';
 import { loadLessonsDone, puzzleStatus } from '../sudoku/saves.js';
 
-// The whole Sudoku room: four levels, each with a puzzle waiting and the tactics it takes.
+const STATUS_LABELS = { new: 'Play →', started: 'Continue →', solved: 'Solved ✓' };
+
+// The whole Sudoku room: today's puzzle at each level, with the tactics that level takes.
 export default function SudokuPage() {
   const lessonsDone = loadLessonsDone();
+  const number = today();
+  const puzzles = puzzlesOn(number);
   const isOpen = ({ id }) => !lessonsDone.includes(id);
   // Carry on after the furthest lesson done, so skipping the basics stays skipped.
   const furthest = Math.max(-1, ...lessonsDone.map((done) => TACTICS.findIndex(({ id }) => id === done)));
@@ -34,19 +39,21 @@ export default function SudokuPage() {
         </p>
       </header>
 
-      <ul className="border-t-3 border-foreground">
-        {LEVELS.map(({ id, label }) => {
-          const puzzle = nextPuzzle(({ level }) => level === id);
-          const solved = puzzlesAt(id).filter((p) => puzzleStatus(p) === 'solved').length;
+      <div className="flex items-baseline justify-between gap-4 border-b-3 border-foreground pb-2">
+        <h2 className="text-base font-bold">{formatDay(number, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
+        <Link to="/sudoku/archive" className="font-bold underline underline-offset-4 hover:bg-accent-yellow">Archive</Link>
+      </div>
+      <ul>
+        {LEVELS.map(({ id, label }, i) => {
+          const puzzle = puzzles[i];
           return (
             <li key={id} className="border-b border-foreground pb-3 pt-4">
               <Link to={`/sudoku/play/${puzzle.id}`} className="flex items-baseline justify-between gap-4 hover:bg-accent-yellow">
                 <span className="font-display text-3xl font-extrabold uppercase tracking-tight sm:text-4xl">{label}</span>
                 <span className="text-right text-sm font-semibold">
-                  {puzzleStatus(puzzle) === 'started' ? 'Continue' : 'Play'} {puzzle.number} →
+                  {STATUS_LABELS[puzzleStatus(puzzle)]}
                 </span>
               </Link>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-6">
                 <p className="flex flex-wrap gap-x-5 text-sm text-gray-600">
                   {TACTICS.filter(({ level }) => level === id).map((tactic) => (
                     <Link key={tactic.id} to={`/sudoku/learn/${tactic.id}`} className="inline-flex min-h-[2.75rem] items-center underline decoration-gray-300 underline-offset-4 hover:text-foreground hover:decoration-foreground">
@@ -54,12 +61,11 @@ export default function SudokuPage() {
                     </Link>
                   ))}
                 </p>
-                {solved > 0 && <span className="font-mono text-xs text-gray-500">{solved} solved</span>}
-              </div>
             </li>
           );
         })}
       </ul>
+      <p className="mt-6 text-sm leading-6 text-gray-600">Four new puzzles every day at midnight. All of them are made and graded by this app.</p>
     </div>
   );
 }

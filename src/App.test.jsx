@@ -123,8 +123,8 @@ describe('application routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudoku' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'skip the basics' })).toHaveAttribute('href', '/sudoku/learn/locked');
 
-    fireEvent.click(screen.getByRole('link', { name: /^Easy\s*Play 1/ }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Easy 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: /^Easy\s*Play/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: /^Easy/ })).toBeInTheDocument();
     const emptyCells = () => screen.getAllByRole('gridcell', { name: /empty/ }).length;
     const before = emptyCells();
 
