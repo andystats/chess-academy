@@ -8,7 +8,8 @@ import { loadLessonsDone, puzzleStatus } from '../sudoku/saves.js';
 const STATUS_LABELS = { new: 'Play →', started: 'Continue →', solved: 'Solved ✓' };
 
 // The whole Sudoku room: today's puzzle at each level, with the tactics that level takes.
-export default function SudokuPage() {
+// The standalone app (apps/sudoku) passes its own title and adds a few lines at the end.
+export default function SudokuPage({ title = 'Sudoku', children }) {
   const lessonsDone = loadLessonsDone();
   const number = today();
   const puzzles = puzzlesOn(number);
@@ -21,7 +22,7 @@ export default function SudokuPage() {
     <div className="mx-auto max-w-3xl px-5 py-10 sm:py-14">
       <header className="pb-8">
         <div className="flex items-end justify-between gap-6">
-          <h1 className="font-display text-4xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-6xl">Sudoku</h1>
+          <h1 className="font-display text-4xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-6xl">{title}</h1>
           <SudokuSidecar className="h-16 w-[6.6rem] sm:h-24 sm:w-[9.9rem]" />
         </div>
         <p className="mt-4 text-base leading-7 text-gray-700">
@@ -77,6 +78,7 @@ export default function SudokuPage() {
         </a>
         .
       </p>
+      {children}
     </div>
   );
 }

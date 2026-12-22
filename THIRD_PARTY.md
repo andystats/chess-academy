@@ -13,7 +13,8 @@ on, and will bundle, components and data under their own licenses. They are list
 | [Tailwind CSS](https://tailwindcss.com/) | MIT | Styling. |
 | lucide-react | ISC | Icons. |
 
-Fonts (Baloo 2, Nunito) are served from Google Fonts under the SIL Open Font License.
+Fonts (Work Sans, Inter, IBM Plex Mono, Fraunces) are served from Google Fonts under the SIL Open Font
+License. The standalone Sudoku app bundles the first three from the `@fontsource` packages (OFL-1.1).
 
 ## Stockfish (Practice Arena and Engine X-Ray) — GPL-3.0
 

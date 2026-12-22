@@ -7,7 +7,7 @@ module.exports = {
     'plugin:react/jsx-runtime',
     'plugin:react-hooks/recommended',
   ],
-  ignorePatterns: ['dist', 'node_modules', 'stuff', 'public/engine', 'materials'],
+  ignorePatterns: ['dist', 'dist-sudoku', 'node_modules', 'stuff', 'public/engine', 'materials'],
   parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },
   settings: { react: { version: '18.3' } },
   plugins: ['react-refresh'],
