@@ -65,7 +65,18 @@ export default function SudokuPage() {
           );
         })}
       </ul>
-      <p className="mt-6 text-sm leading-6 text-gray-600">Four new puzzles every day at midnight. All of them are made and graded by this app.</p>
+      <p className="mt-6 text-sm leading-6 text-gray-600">
+        Four new puzzles every day at midnight. All of them are{' '}
+        <a
+          href="https://github.com/andystats/chess-academy/blob/main/scripts/build-sudoku-library.mjs"
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-4 hover:text-foreground"
+        >
+          made and graded by this app
+        </a>
+        .
+      </p>
     </div>
   );
 }

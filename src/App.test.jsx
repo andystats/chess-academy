@@ -116,10 +116,10 @@ describe('application routes', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('opens the Sudoku room from the landing page note and walks a tactic through on the board', async () => {
+  it('opens the Sudoku room from the landing page tagline and walks a tactic through on the board', async () => {
     localStorage.clear();
     renderAt('/');
-    fireEvent.click(screen.getByRole('link', { name: /The knight got a sidecar/i }));
+    fireEvent.click(screen.getByRole('link', { name: 'Now with a Sudoku academy' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudoku' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'skip the basics' })).toHaveAttribute('href', '/sudoku/learn/locked');
 

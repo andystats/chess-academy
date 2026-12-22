@@ -1,7 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import SudokuSidecar from '../components/SudokuSidecar.jsx';
 import { SalonAvatarToken } from '../components/ChessSalonRoom.jsx';
 
 const StylizedKingScene = lazy(() => import('../components/StylizedKingScene.jsx'));
@@ -130,19 +129,6 @@ export default function ArenaPage() {
               </div>
             ))}
           </nav>
-
-          {/* The sidecar: a margin note, not a fifth pathway */}
-          <Link to="/sudoku" className="group mt-8 flex flex-col items-start gap-4 sm:ml-auto sm:w-fit sm:flex-row sm:items-center sm:gap-6">
-            <SudokuSidecar className="h-20 w-[8.25rem]" />
-            <div className="max-w-xs">
-              <p className="font-book text-lg italic leading-7 text-gray-700">
-                P.S. The knight got a sidecar. Hop in for some Sudoku, with a coach who explains every trick.
-              </p>
-              <span className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors group-hover:text-foreground">
-                Ride along <ArrowRight size={11} aria-hidden="true" />
-              </span>
-            </div>
-          </Link>
         </div>
 
         {/* Quiet 1-line colophon — no boxed footer */}
