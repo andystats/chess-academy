@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { to: '/coach', label: 'Live Coach' },
   { to: '/arena/free', label: 'Solo' },
   { to: '/lessons', label: 'Lessons' },
+  { to: '/sudoku', label: 'Sudoku' },
 ];
 
 export default function AppHeader() {
@@ -19,16 +20,16 @@ export default function AppHeader() {
           <span className="text-lg" aria-hidden>
             ♞
           </span>
-          <span>Chess Academy</span>
+          <span className="sr-only sm:not-sr-only">Chess Academy</span>
         </Link>
-        <nav className="ml-auto flex items-center gap-4 sm:gap-6" aria-label="Primary">
+        <nav className="ml-auto flex items-center gap-2.5 min-[360px]:gap-4 sm:gap-6" aria-label="Primary">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
                 clsx(
-                  'border-b-2 py-1 font-mono text-[0.68rem] font-bold uppercase tracking-wider transition-colors sm:text-xs',
+                  'whitespace-nowrap border-b-2 py-1 font-mono text-[0.68rem] font-bold uppercase tracking-wider transition-colors sm:text-xs',
                   isActive
                     ? 'border-foreground text-foreground'
                     : 'border-transparent text-gray-400 hover:text-foreground',

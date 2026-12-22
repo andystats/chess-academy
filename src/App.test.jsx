@@ -55,6 +55,7 @@ function renderAt(path) {
 describe('application routes', () => {
   beforeEach(() => {
     profileMocks.recordLessonProgress.mockClear();
+    window.scrollTo = vi.fn(); // jsdom does not implement it
   });
 
   afterEach(() => {
@@ -113,5 +114,40 @@ describe('application routes', () => {
     expect(
       screen.queryByRole('heading', { level: 3, name: 'Overprotection' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('opens the Sudoku room from the landing page note and walks a tactic through on the board', async () => {
+    localStorage.clear();
+    renderAt('/');
+    fireEvent.click(screen.getByRole('link', { name: /The knight got a sidecar/i }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sudoku' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'skip the basics' })).toHaveAttribute('href', '/sudoku/learn/locked');
+
+    fireEvent.click(screen.getByRole('link', { name: /^Easy\s*Play 1/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Easy 1' })).toBeInTheDocument();
+    const emptyCells = () => screen.getAllByRole('gridcell', { name: /empty/ }).length;
+    const before = emptyCells();
+
+    // The same button all the way through: it never unmounts, so focus and position hold still.
+    fireEvent.click(screen.getByRole('button', { name: 'Coach' }));
+    const button = screen.getByRole('button', { name: 'Show me a move' });
+    fireEvent.click(button);
+    while (button.textContent === 'Next') fireEvent.click(button);
+    expect(button).toHaveTextContent(/^Place the/);
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Show me a move');
+    expect(emptyCells()).toBe(before - 1);
+
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+    expect(emptyCells()).toBe(before);
+  });
+
+  it('hands the board over after the worked example in a Sudoku lesson', async () => {
+    renderAt('/sudoku/learn/x-wing');
+    expect(await screen.findByRole('heading', { level: 1, name: 'X-Wing' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try 1' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Your turn' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show me' }));
+    expect(screen.getByRole('heading', { level: 2, name: /X-Wing/ })).toBeInTheDocument();
   });
 });

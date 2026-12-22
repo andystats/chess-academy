@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "validate-content": "node scripts/validate-content.mjs"
+    "validate-content": "node scripts/validate-content.mjs",
+    "build-sudoku": "node scripts/build-sudoku-library.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
