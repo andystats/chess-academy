@@ -43,6 +43,19 @@ const PATHWAYS = [
   },
 ];
 
+// A 3x3 box with a few cells filled in, small enough to sit in a line of text.
+function SudokuIcon() {
+  return (
+    <svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true" focusable="false" className="shrink-0">
+      <path d="M1 1H6.33V6.33H1Z" fill="#38c6ff" />
+      <path d="M6.33 6.33H11.67V11.67H6.33Z" fill="#ffef45" />
+      <path d="M11.67 11.67H17V17H11.67Z" fill="#5bfdb2" />
+      <path d="M6.33 1V17M11.67 1V17M1 6.33H17M1 11.67H17" stroke="#1a1a1a" />
+      <path d="M1 1H17V17H1Z" stroke="#1a1a1a" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export default function ArenaPage() {
   return (
     <div className="bg-white">
@@ -54,9 +67,13 @@ export default function ArenaPage() {
               <h1 className="font-display text-4xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-6xl">
                 Chess Academy
               </h1>
-              <p className="mt-3 text-sm text-gray-500 sm:text-base">
-                Where do you want to sit down?
-              </p>
+              <Link
+                to="/sudoku"
+                className="mt-2 inline-flex min-h-[2.75rem] items-center gap-2 text-sm text-gray-600 underline decoration-gray-300 underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground"
+              >
+                <SudokuIcon />
+                Now with a Sudoku academy
+              </Link>
             </div>
             <div className="hidden w-28 shrink-0 sm:block">
               <Suspense fallback={<div className="h-24 w-full" aria-hidden="true" />}>
